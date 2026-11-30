@@ -25,3 +25,7 @@ the "Release .NET MAUI SDK" workflow which will publish the SDK to [nuget.org](h
 "Create draft release" runs in the `release` GitHub environment, which holds
 the release GitHub App's credentials and allows only `main`. A run started from
 any other branch stops before its first step.
+
+The "Release .NET MAUI SDK" workflow's job that publishes to nuget.org runs in
+the same environment, so it waits for any approval the environment requires before it
+signs in to NuGet.
