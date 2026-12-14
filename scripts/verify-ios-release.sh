@@ -148,7 +148,6 @@ cat >"${NUGET_CONFIG}" <<EOF
     <clear />
     <add key="local-sdk" value="${LOCAL_NUGET}" />
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
-    <add key="maui-nativelibraryinterop" value="https://pkgs.dev.azure.com/xamarin/public/_packaging/maui-nativelibraryinterop/nuget/v3/index.json" />
   </packageSources>
 </configuration>
 EOF

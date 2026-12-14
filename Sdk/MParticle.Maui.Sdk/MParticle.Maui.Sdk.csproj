@@ -40,10 +40,6 @@
         <PackageReference Include="ThisAssembly" Version="1.0.0" PrivateAssets="all" />
     </ItemGroup>
 
-    <ItemGroup>
-        <PackageReference Include="CommunityToolkit.Maui.NativeLibraryInterop.BuildTasks" Version="0.0.1-pre1" PrivateAssets="all" />
-    </ItemGroup>
-
     <ItemGroup Condition="$(TargetFramework.Contains('ios'))">
         <ObjcBindingApiDefinition Include="macios/mParticleBinding.MaciOS.Binding/ApiDefinitions.cs" />
         <ObjcBindingCoreSource Include="macios/mParticleBinding.MaciOS.Binding/StructsAndEnums.cs" />
@@ -54,19 +50,19 @@
     </ItemGroup>
 
     <ItemGroup Condition="$(TargetFramework.Contains('android'))">
-        <NLIGradleProjectReference
-                Include="./android/native/MParticleBinding">
+        <AndroidGradleProject
+                Include="./android/native/MParticleBinding/build.gradle.kts">
             <ModuleName>MParticleBinding</ModuleName>
             <!-- Metadata applicable to @(AndroidLibrary) will be used if set, otherwise the following defaults will be used: -->
             <!--<Bind>true</Bind>
             <Pack>true</Pack>
             <Visible>true</Visible>-->
-        </NLIGradleProjectReference>
+        </AndroidGradleProject>
     </ItemGroup>
     
     <ItemGroup Condition="$(TargetFramework.Contains('android'))">
         <!--mParticle Android Core SDK-->
-        <AndroidLibrary Include=".\android\native\MParticleBinding\MParticleBinding\bin\Release\$(TargetFramework)\outputs\deps\com.mparticle-android-core-6.0.0.aar">
+        <AndroidLibrary Include=".\android\native\MParticleBinding\MParticleBinding\build\outputs\deps\com.mparticle-android-core-6.0.0.aar">
             <Bind>true</Bind>
             <Link>false</Link>
             <Pack>true</Pack>

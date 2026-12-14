@@ -40,10 +40,6 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="CommunityToolkit.Maui.NativeLibraryInterop.BuildTasks" Version="0.0.1-pre1" PrivateAssets="all" />
-    </ItemGroup>
-
-    <ItemGroup>
         <ProjectReference Include="../../../../Sdk/mParticle.Maui.Sdk/mParticle.Maui.Sdk.csproj" />
     </ItemGroup>
 
@@ -56,27 +52,27 @@
     </ItemGroup>
 
     <ItemGroup Condition="$(TargetFramework.Contains('android'))">
-        <NLIGradleProjectReference
-                Include="./android/native/MParticleRoktBinding">
+        <AndroidGradleProject
+                Include="./android/native/MParticleRoktBinding/build.gradle.kts">
             <ModuleName>MParticleRoktBinding</ModuleName>
             <Link>false</Link>
             <!-- Metadata applicable to @(AndroidLibrary) will be used if set, otherwise the following defaults will be used: -->
             <!--<Bind>true</Bind>
             <Pack>true</Pack>
             <Visible>true</Visible>-->
-        </NLIGradleProjectReference>
+        </AndroidGradleProject>
     </ItemGroup>
     
     <ItemGroup Condition="$(TargetFramework.Contains('android'))">
         <!--mParticle Android Rokt kit-->
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\com.mparticle-android-rokt-kit-6.0.0.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.mparticle-android-rokt-kit-6.0.0.aar">
             <Bind>true</Bind>
             <Link>false</Link>
             <Pack>true</Pack>
             <Visible>true</Visible>
         </AndroidLibrary>
 
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\com.mparticle-android-kit-base-6.0.0.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.mparticle-android-kit-base-6.0.0.aar">
             <Bind>false</Bind>
             <Link>false</Link>
             <Pack>true</Pack>
@@ -84,19 +80,19 @@
         </AndroidLibrary>
 
          <!--Rokt SDK (6.x)-->
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\com.rokt-roktsdk-6.0.1.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.rokt-roktsdk-6.0.1.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\com.rokt-roktsdk-contracts-6.0.1.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.rokt-roktsdk-contracts-6.0.1.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\com.rokt-roktux-1.0.0.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.rokt-roktux-1.0.0.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\com.rokt.internal.network.types-dcui-schema-2.4.0.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.rokt.internal.network.types-dcui-schema-2.4.0.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
@@ -145,50 +141,50 @@
         
     <!--Rokt SDK Dependencies Without Bindings-->
         <!-- coil3 (Kotlin Multiplatform) replaces coil2 in Rokt SDK 6.x; release-variant AARs -->
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\io.coil-kt.coil3-coil-release.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\io.coil-kt.coil3-coil-release.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\io.coil-kt.coil3-coil-core-release.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\io.coil-kt.coil3-coil-core-release.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\io.coil-kt.coil3-coil-compose-release.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\io.coil-kt.coil3-coil-compose-release.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\io.coil-kt.coil3-coil-compose-core-release.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\io.coil-kt.coil3-coil-compose-core-release.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\io.coil-kt.coil3-coil-svg-release.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\io.coil-kt.coil3-coil-svg-release.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\io.coil-kt.coil3-coil-network-core-release.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\io.coil-kt.coil3-coil-network-core-release.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\coil-network-okhttp-jvm-3.2.0.jar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\coil-network-okhttp-jvm-3.2.0.jar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\com.caverock-androidsvg-aar-1.4.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.caverock-androidsvg-aar-1.4.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\com.google.accompanist-accompanist-drawablepainter-0.37.3.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.google.accompanist-accompanist-drawablepainter-0.37.3.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\kotlinx-collections-immutable-jvm-0.3.7.jar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\kotlinx-collections-immutable-jvm-0.3.7.jar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
         <!-- Retrofit kotlinx-serialization converter required at runtime by the Rokt SDK network
              layer (retrofit2.converter.kotlinx.serialization.KotlinSerializationConverterFactory).
              Not provided by the Square.Retrofit2 NuGet packages, so pack the native jar. -->
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\bin\Release\$(TargetFramework)\outputs\deps\converter-kotlinx-serialization-2.11.0.jar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\converter-kotlinx-serialization-2.11.0.jar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>

@@ -58,7 +58,7 @@ project.afterEvaluate {
             }
         }
         from(configurations["copyDependencies"])
-        into("$buildDir/outputs/deps")
+        into(layout.projectDirectory.dir("build/outputs/deps"))
 
         // Set duplicate handling strategy
         duplicatesStrategy = DuplicatesStrategy.FAIL
