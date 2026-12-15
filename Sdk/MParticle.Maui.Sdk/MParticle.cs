@@ -94,7 +94,7 @@ public class MParticleSDKImpl : MParticleSDK
         var mparticle = iOSBinding.MParticle.SharedInstance;
         
         // Set wrapper SDK after starting
-        var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.0.0";
+        var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
         
         // Runtime print to show the version being used
         Console.WriteLine($"[mParticle MAUI SDK] iOS Using version: {version}");
@@ -447,7 +447,7 @@ public class MParticleSDKImpl : MParticleSDK
         
         // Set wrapper SDK after starting
         var mpInstance = mParticle.MAUI.AndroidBinding.MParticle.Instance;
-        var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.0.0";
+        var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
         
         mpInstance.SetWrapperSdk(
             mParticle.MAUI.AndroidBinding.WrapperSdk.WrapperMaui, 
