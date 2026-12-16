@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Android now bundles mParticle Android SDK `6.2.0` and Rokt Android SDK `6.6.0` (RoktUX `2.1.1`, Retrofit `3.0.0`, kotlinx-coroutines `1.11.0`), up from `6.0.0` and `6.0.1`. MAUI apps on Android now report their SDK versions: the native Rokt kit 6.2.0 passes the `maui` wrapper type and version this SDK already sets in mParticle on to the Rokt SDK, and the Rokt SDK sends the UX helper, framework and mParticle versions on its calls. The public MAUI C# API is unchanged.
+- iOS now builds against mParticle Apple SDK `9.9.0` and the Rokt integration `9.9.0` (Rokt iOS SDK `5.7.0`, RoktUXHelper `2.3.0`), up from `9.7.3` and `9.7.6`, and the Rokt payment extension `5.7.0`, up from `2.0.3`. MAUI apps on iOS now report their SDK versions: the Rokt kit passes the `maui` wrapper type and version this SDK already sets in mParticle on to the Rokt SDK, and the Rokt SDK sends the UX helper, framework and mParticle versions on its calls. The public MAUI C# API is unchanged.
 
 ### Fixed
 
