@@ -65,14 +65,14 @@
     
     <ItemGroup Condition="$(TargetFramework.Contains('android'))">
         <!--mParticle Android Rokt kit-->
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.mparticle-android-rokt-kit-6.0.0.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.mparticle-android-rokt-kit-6.2.0.aar">
             <Bind>true</Bind>
             <Link>false</Link>
             <Pack>true</Pack>
             <Visible>true</Visible>
         </AndroidLibrary>
 
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.mparticle-android-kit-base-6.0.0.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.mparticle-android-kit-base-6.2.0.aar">
             <Bind>false</Bind>
             <Link>false</Link>
             <Pack>true</Pack>
@@ -80,29 +80,34 @@
         </AndroidLibrary>
 
          <!--Rokt SDK (6.x)-->
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.rokt-roktsdk-6.0.1.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.rokt-roktsdk-6.6.0.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.rokt-roktsdk-contracts-6.0.1.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.rokt-roktsdk-contracts-6.6.0.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.rokt-roktux-1.0.0.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.rokt-roktux-2.1.1.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.rokt.internal.network.types-dcui-schema-2.4.0.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.rokt.internal.network.types-dcui-schema-2.5.0.aar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
         
     <!--Rokt SDK Dependency Bindings-->
+        <!-- kotlinx-serialization-json floor is 1.8.1 (Rokt SDK 6.6.0). Use the Xamarin binding at the
+             same version as Serialization.Core.Jvm so the core and json jars match. -->
         <PackageReference Include="Xamarin.KotlinX.Serialization.Core.Jvm" Version="1.11.0.1" />
-        <PackageReference Include="Org.Jetbrains.Kotlinx.KotlinxSerializationJsonJvm" Version="1.7.3" />
-        <PackageReference Include="Square.Retrofit2" Version="2.9.0.8" />
-        <PackageReference Include="Square.Retrofit2.AdapterRxJava2" Version="2.9.0.8" />
-        <PackageReference Include="Square.Retrofit2.ConverterGson" Version="2.9.0.8" />
+        <PackageReference Include="Xamarin.KotlinX.Serialization.Json.Jvm" Version="1.11.0.1" />
+        <!-- Rokt SDK 6.6.0 moved to Retrofit 3.0.0. Square.Retrofit2 3.0.0 is the binding that keeps
+             OkHttp on 4.12 (Square.OkHttp3 4.12.0.10), the version the Rokt SDK is built against;
+             3.0.0.1 and later pull OkHttp 5.x. -->
+        <PackageReference Include="Square.Retrofit2" Version="3.0.0" />
+        <PackageReference Include="Square.Retrofit2.AdapterRxJava2" Version="3.0.0" />
+        <PackageReference Include="Square.Retrofit2.ConverterGson" Version="3.0.0" />
         <PackageReference Include="Xamarin.Android.ReactiveX.RxAndroid" Version="2.1.1.1" />
         
         <!-- Compose stack pinned to 1.11.x: Rokt UX 9.3 (roktux) is compiled against Jetpack
@@ -135,7 +140,7 @@
         <PackageReference Include="Xamarin.AndroidX.Collection.Jvm" Version="1.6.0.1" />
         <PackageReference Include="Xamarin.AndroidX.Fragment" Version="1.8.9.3" />
         <PackageReference Include="Xamarin.AndroidX.Fragment.Ktx" Version="1.8.9.3" />
-        <PackageReference Include="Xamarin.AndroidX.Navigation.Compose" Version="2.9.2.1" />
+        <!-- No Navigation.Compose: RoktUX 2.1.1 (Rokt SDK 6.6.0) no longer depends on androidx.navigation. -->
 
         <PackageReference Include="Xamarin.Kotlin.StdLib" Version="2.4.0.1" />
         
@@ -184,7 +189,7 @@
         <!-- Retrofit kotlinx-serialization converter required at runtime by the Rokt SDK network
              layer (retrofit2.converter.kotlinx.serialization.KotlinSerializationConverterFactory).
              Not provided by the Square.Retrofit2 NuGet packages, so pack the native jar. -->
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\converter-kotlinx-serialization-2.11.0.jar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\converter-kotlinx-serialization-3.0.0.jar">
             <Bind>false</Bind>
             <Visible>false</Visible>
         </AndroidLibrary>
