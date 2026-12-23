@@ -65,14 +65,14 @@
     
     <ItemGroup Condition="$(TargetFramework.Contains('android'))">
         <!--mParticle Android Rokt kit-->
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.mparticle-android-rokt-kit-6.2.0.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.mparticle-android-rokt-kit-6.3.0.aar">
             <Bind>true</Bind>
             <Link>false</Link>
             <Pack>true</Pack>
             <Visible>true</Visible>
         </AndroidLibrary>
 
-        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.mparticle-android-kit-base-6.2.0.aar">
+        <AndroidLibrary Include=".\android\native\MParticleRoktBinding\MParticleRoktBinding\build\outputs\deps\com.mparticle-android-kit-base-6.3.0.aar">
             <Bind>false</Bind>
             <Link>false</Link>
             <Pack>true</Pack>

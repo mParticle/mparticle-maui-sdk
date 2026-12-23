@@ -467,6 +467,10 @@ public abstract class MParticleSDK
     /// <param name="eventInfo">Event info.</param>
     public abstract void LogScreen(string screenName, Dictionary<string, string> eventInfo = null);
 
+    internal virtual void ReportWrapperRoute(string? screenName, string? routeKey, Dictionary<string, string>? attributes = null, object? host = null)
+    {
+    }
+
     /// <summary>
     /// Logs the App Tracking Transparency Status.
     /// </summary>

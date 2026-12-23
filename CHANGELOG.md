@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Android now bundles mParticle Android SDK `6.3.0` (up from `6.2.0`), and iOS now builds against mParticle Apple SDK `9.11.0` and the Rokt integration `9.11.0` (up from `9.9.0`). Added internal native bindings for the `reportWrapperRoute` wrapper screen tracking SPI on both platforms. On Android, the previously public `MParticle.InvokeInternal()` binding accessor is renamed to `GetInternal` and made internal; the `6.3.0` binding also surfaces public `MParticle.IAutoScreenEnabledListener` and deprecated `MParticle.Internal` methods.
+
 ## [5.1.0] - 2026-12-16
 
 ### Changed

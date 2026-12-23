@@ -62,7 +62,7 @@
     
     <ItemGroup Condition="$(TargetFramework.Contains('android'))">
         <!--mParticle Android Core SDK-->
-        <AndroidLibrary Include=".\android\native\MParticleBinding\MParticleBinding\build\outputs\deps\com.mparticle-android-core-6.2.0.aar">
+        <AndroidLibrary Include=".\android\native\MParticleBinding\MParticleBinding\build\outputs\deps\com.mparticle-android-core-6.3.0.aar">
             <Bind>true</Bind>
             <Link>false</Link>
             <Pack>true</Pack>
@@ -84,7 +84,7 @@
         <PackageReference Include="Xamarin.AndroidX.Collection.Jvm" Version="1.5.0.3" />
         <PackageReference Include="Xamarin.AndroidX.Fragment" Version="1.8.8.1" />
         <PackageReference Include="Xamarin.AndroidX.Fragment.Ktx" Version="1.8.8.1" />
-        <!-- mParticle Android 6.2.0 depends on kotlinx-coroutines 1.11.0, which needs Kotlin stdlib
+        <!-- mParticle Android 6.3.0 depends on kotlinx-coroutines 1.11.0, which needs Kotlin stdlib
              2.2.20+. The Coroutines 1.11.0.1 bindings themselves require Kotlin.StdLib 2.4.0.1. -->
         <PackageReference Include="Xamarin.Kotlin.StdLib" Version="2.4.0.1" />
         <PackageReference Include="Xamarin.KotlinX.Coroutines.Core" Version="1.11.0.1" />

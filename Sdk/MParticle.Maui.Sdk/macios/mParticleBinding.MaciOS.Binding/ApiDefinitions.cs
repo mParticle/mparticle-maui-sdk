@@ -1104,6 +1104,17 @@ namespace mParticle.MAUI.iOSBinding {
         MPRokt Rokt { get; }
     }
 
+    // Undocumented wrapper route SPI on MParticle (omitted from public mParticle.h).
+    [Category]
+    [BaseType(typeof(MParticle))]
+    [Internal]
+    interface MParticle_WrapperRouteSPI
+    {
+        // -(void)mp_reportWrapperRoute:(NSString * _Nullable)screenName routeKey:(NSString * _Nullable)routeKey attributes:(NSDictionary<NSString *,id> * _Nullable)attributes hostController:(UIViewController * _Nonnull)hostController;
+        [Export("mp_reportWrapperRoute:routeKey:attributes:hostController:")]
+        void ReportWrapperRouteInternal([NullAllowed] string screenName, [NullAllowed] string routeKey, [NullAllowed] NSDictionary<NSString, NSObject> attributes, UIViewController hostController);
+    }
+
     // @interface RoktCacheConfig : NSObject
     [BaseType(typeof(NSObject))]
     interface RoktCacheConfig

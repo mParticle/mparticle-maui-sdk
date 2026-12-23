@@ -119,6 +119,15 @@
   <attr path="/api/package[@name='com.mparticle.audience']/class[@name='AudienceTask']/method[@name='addFailureListener']" name="return">com.mparticle.audience.BaseAudienceTask</attr>
   <attr path="/api/package[@name='com.mparticle.audience']/class[@name='AudienceTask']/method[@name='getResult']" name="return">com.mparticle.audience.AudienceResponse</attr>
 
+  <!-- Bind MParticle.Internal.reportWrapperRoute intentionally for the internal wrapper screen tracking SPI -->
+  <attr path="/api/package[@name='com.mparticle']/class[@name='MParticle']/method[@name='Internal' and count(parameter)=0]" name="managedName">GetInternal</attr>
+  <attr path="/api/package[@name='com.mparticle']/class[@name='MParticle']/method[@name='Internal' and count(parameter)=0]" name="visibility">internal</attr>
+  <attr path="/api/package[@name='com.mparticle']/class[@name='MParticle.Internal']/method[@name='reportWrapperRoute' and count(parameter)=4 and parameter[1][@type='java.lang.String'] and parameter[2][@type='java.lang.String'] and parameter[3][@type='java.util.Map&lt;java.lang.String, java.lang.String&gt;'] and parameter[4][@type='android.app.Activity']]" name="visibility">internal</attr>
+  <attr path="/api/package[@name='com.mparticle']/class[@name='MParticle.Internal']/method[@name='reportWrapperRoute' and count(parameter)=4 and parameter[1][@type='java.lang.String'] and parameter[2][@type='java.lang.String'] and parameter[3][@type='java.util.Map&lt;java.lang.String, java.lang.String&gt;'] and parameter[4][@type='android.app.Activity']]/parameter[1]" name="name">screenName</attr>
+  <attr path="/api/package[@name='com.mparticle']/class[@name='MParticle.Internal']/method[@name='reportWrapperRoute' and count(parameter)=4 and parameter[1][@type='java.lang.String'] and parameter[2][@type='java.lang.String'] and parameter[3][@type='java.util.Map&lt;java.lang.String, java.lang.String&gt;'] and parameter[4][@type='android.app.Activity']]/parameter[2]" name="name">routeKey</attr>
+  <attr path="/api/package[@name='com.mparticle']/class[@name='MParticle.Internal']/method[@name='reportWrapperRoute' and count(parameter)=4 and parameter[1][@type='java.lang.String'] and parameter[2][@type='java.lang.String'] and parameter[3][@type='java.util.Map&lt;java.lang.String, java.lang.String&gt;'] and parameter[4][@type='android.app.Activity']]/parameter[3]" name="name">attributes</attr>
+  <attr path="/api/package[@name='com.mparticle']/class[@name='MParticle.Internal']/method[@name='reportWrapperRoute' and count(parameter)=4 and parameter[1][@type='java.lang.String'] and parameter[2][@type='java.lang.String'] and parameter[3][@type='java.util.Map&lt;java.lang.String, java.lang.String&gt;'] and parameter[4][@type='android.app.Activity']]/parameter[4]" name="name">hostActivity</attr>
+
   <!--
     Rokt was extracted from android-core into the optional android-rokt-kit in
     mParticle Android SDK 6. The core binding no longer surfaces Rokt; the Rokt

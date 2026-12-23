@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Threading.Channels;
 using System.Reflection;
+using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Handlers;
 using Microsoft.Maui.Controls;
 
@@ -230,9 +231,40 @@ public class MParticleSDKImpl : MParticleSDK
         iOSBinding.MParticle.SharedInstance.LogEvent(mpEvent);
     }
 
+    private static readonly ObjCRuntime.Selector ReportWrapperRouteSelector =
+        new ObjCRuntime.Selector("mp_reportWrapperRoute:routeKey:attributes:hostController:");
+
     public override void LogScreen(string screenName, Dictionary<string, string> eventInfo)
     {
         iOSBinding.MParticle.SharedInstance.LogScreen(screenName, ConvertToNSDictionary<NSString, NSObject>(eventInfo));
+    }
+
+    internal override void ReportWrapperRoute(string? screenName, string? routeKey, Dictionary<string, string>? attributes = null, object? host = null)
+    {
+        if (!MainThread.IsMainThread)
+        {
+            // Ordering is only guaranteed for main-thread callers.
+            var attributesCopy = attributes != null ? new Dictionary<string, string>(attributes) : null;
+            MainThread.BeginInvokeOnMainThread(() => ReportWrapperRoute(screenName, routeKey, attributesCopy, host));
+            return;
+        }
+
+        if (host != null && host is not UIViewController)
+        {
+            System.Diagnostics.Debug.WriteLine("[mParticle MAUI SDK] Ignoring ReportWrapperRoute: unexpected host type on iOS.");
+            return;
+        }
+
+        var hostController = host as UIViewController ?? Platform.GetCurrentUIViewController();
+        var mparticle = iOSBinding.MParticle.SharedInstance;
+        if (hostController == null || mparticle == null || !mparticle.RespondsToSelector(ReportWrapperRouteSelector))
+        {
+            System.Diagnostics.Debug.WriteLine("[mParticle MAUI SDK] Ignoring ReportWrapperRoute: host controller or native selector unavailable.");
+            return;
+        }
+
+        var nativeAttributes = attributes is { Count: > 0 } ? ConvertToNSDictionary<NSString, NSObject>(attributes) : null;
+        mparticle.ReportWrapperRouteInternal(screenName, routeKey, nativeAttributes, hostController);
     }
 
     public override void SetATTStatus(MPATTAuthorizationStatus status, long? attStatusTimestampMillis)
@@ -417,6 +449,32 @@ public class MParticleSDKImpl : MParticleSDK
             return;
         }
         mParticle.MAUI.AndroidBinding.MParticle.Instance.LogScreen(screenName, eventInfo);
+    }
+
+    internal override void ReportWrapperRoute(string? screenName, string? routeKey, Dictionary<string, string>? attributes = null, object? host = null)
+    {
+        if (!MainThread.IsMainThread)
+        {
+            // Ordering is only guaranteed for main-thread callers.
+            var attributesCopy = attributes != null ? new Dictionary<string, string>(attributes) : null;
+            MainThread.BeginInvokeOnMainThread(() => ReportWrapperRoute(screenName, routeKey, attributesCopy, host));
+            return;
+        }
+
+        if (host != null && host is not global::Android.App.Activity)
+        {
+            System.Diagnostics.Debug.WriteLine("[mParticle MAUI SDK] Ignoring ReportWrapperRoute: unexpected host type on Android.");
+            return;
+        }
+
+        var hostActivity = host as global::Android.App.Activity ?? Platform.CurrentActivity;
+        if (hostActivity == null)
+        {
+            System.Diagnostics.Debug.WriteLine("[mParticle MAUI SDK] Ignoring ReportWrapperRoute: no host Activity available.");
+            return;
+        }
+
+        mParticle.MAUI.AndroidBinding.MParticle.Instance?.GetInternal()?.ReportWrapperRoute(screenName, routeKey, attributes, hostActivity);
     }
 
     public override void SetATTStatus(MPATTAuthorizationStatus status, long? attStatusTimestampMillis)
