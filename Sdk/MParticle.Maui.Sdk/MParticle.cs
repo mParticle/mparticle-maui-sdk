@@ -111,6 +111,7 @@ public class MParticleSDKImpl : MParticleSDK
         }
         
         _isInitialized = true;
+        ConfigureAutoScreenTracking(options.AutoScreenTracking);
         return this;
     }
 
@@ -234,6 +235,32 @@ public class MParticleSDKImpl : MParticleSDK
     private static readonly ObjCRuntime.Selector ReportWrapperRouteSelector =
         new ObjCRuntime.Selector("mp_reportWrapperRoute:routeKey:attributes:hostController:");
 
+    private AutoScreenTracker? _autoScreenTracker;
+
+    private void ConfigureAutoScreenTracking(AutoScreenTrackingOptions? options)
+    {
+        DetachAutoScreenTracking();
+        var effectiveOptions = options ?? new AutoScreenTrackingOptions();
+        if (!effectiveOptions.Enabled)
+        {
+            return;
+        }
+
+        _autoScreenTracker = new AutoScreenTracker(effectiveOptions, TryReportWrapperRoute);
+        _autoScreenTracker.Attach();
+    }
+
+    private void DetachAutoScreenTracking()
+    {
+        _autoScreenTracker?.Detach();
+        _autoScreenTracker = null;
+    }
+
+    internal override string? GetActiveWrapperRouteKey()
+    {
+        return _autoScreenTracker?.GetActiveRouteKey();
+    }
+
     public override void LogScreen(string screenName, Dictionary<string, string> eventInfo)
     {
         iOSBinding.MParticle.SharedInstance.LogScreen(screenName, ConvertToNSDictionary<NSString, NSObject>(eventInfo));
@@ -241,18 +268,23 @@ public class MParticleSDKImpl : MParticleSDK
 
     internal override void ReportWrapperRoute(string? screenName, string? routeKey, Dictionary<string, string>? attributes = null, object? host = null)
     {
+        TryReportWrapperRoute(screenName, routeKey, attributes, host);
+    }
+
+    private bool TryReportWrapperRoute(string? screenName, string? routeKey, Dictionary<string, string>? attributes = null, object? host = null)
+    {
         if (!MainThread.IsMainThread)
         {
             // Ordering is only guaranteed for main-thread callers.
             var attributesCopy = attributes != null ? new Dictionary<string, string>(attributes) : null;
             MainThread.BeginInvokeOnMainThread(() => ReportWrapperRoute(screenName, routeKey, attributesCopy, host));
-            return;
+            return true;
         }
 
         if (host != null && host is not UIViewController)
         {
             System.Diagnostics.Debug.WriteLine("[mParticle MAUI SDK] Ignoring ReportWrapperRoute: unexpected host type on iOS.");
-            return;
+            return false;
         }
 
         var hostController = host as UIViewController ?? Platform.GetCurrentUIViewController();
@@ -260,11 +292,12 @@ public class MParticleSDKImpl : MParticleSDK
         if (hostController == null || mparticle == null || !mparticle.RespondsToSelector(ReportWrapperRouteSelector))
         {
             System.Diagnostics.Debug.WriteLine("[mParticle MAUI SDK] Ignoring ReportWrapperRoute: host controller or native selector unavailable.");
-            return;
+            return false;
         }
 
         var nativeAttributes = attributes is { Count: > 0 } ? ConvertToNSDictionary<NSString, NSObject>(attributes) : null;
         mparticle.ReportWrapperRouteInternal(screenName, routeKey, nativeAttributes, hostController);
+        return true;
     }
 
     public override void SetATTStatus(MPATTAuthorizationStatus status, long? attStatusTimestampMillis)
@@ -301,6 +334,7 @@ public class MParticleSDKImpl : MParticleSDK
 
     public override void Destroy()
     {
+        DetachAutoScreenTracking();
         iOSBinding.MParticle.SharedInstance = null;
     }
 
@@ -451,30 +485,69 @@ public class MParticleSDKImpl : MParticleSDK
         mParticle.MAUI.AndroidBinding.MParticle.Instance.LogScreen(screenName, eventInfo);
     }
 
+    private AutoScreenTracker? _autoScreenTracker;
+
+    private void ConfigureAutoScreenTracking(AutoScreenTrackingOptions? options)
+    {
+        DetachAutoScreenTracking();
+        var effectiveOptions = options ?? new AutoScreenTrackingOptions();
+        if (!effectiveOptions.Enabled)
+        {
+            return;
+        }
+
+        _autoScreenTracker = new AutoScreenTracker(effectiveOptions, TryReportWrapperRoute);
+        _autoScreenTracker.Attach();
+    }
+
+    private void DetachAutoScreenTracking()
+    {
+        _autoScreenTracker?.Detach();
+        _autoScreenTracker = null;
+    }
+
+    internal override string? GetActiveWrapperRouteKey()
+    {
+        return _autoScreenTracker?.GetActiveRouteKey();
+    }
+
     internal override void ReportWrapperRoute(string? screenName, string? routeKey, Dictionary<string, string>? attributes = null, object? host = null)
+    {
+        TryReportWrapperRoute(screenName, routeKey, attributes, host);
+    }
+
+    private bool TryReportWrapperRoute(string? screenName, string? routeKey, Dictionary<string, string>? attributes = null, object? host = null)
     {
         if (!MainThread.IsMainThread)
         {
             // Ordering is only guaranteed for main-thread callers.
             var attributesCopy = attributes != null ? new Dictionary<string, string>(attributes) : null;
             MainThread.BeginInvokeOnMainThread(() => ReportWrapperRoute(screenName, routeKey, attributesCopy, host));
-            return;
+            return true;
         }
 
         if (host != null && host is not global::Android.App.Activity)
         {
             System.Diagnostics.Debug.WriteLine("[mParticle MAUI SDK] Ignoring ReportWrapperRoute: unexpected host type on Android.");
-            return;
+            return false;
         }
 
         var hostActivity = host as global::Android.App.Activity ?? Platform.CurrentActivity;
         if (hostActivity == null)
         {
             System.Diagnostics.Debug.WriteLine("[mParticle MAUI SDK] Ignoring ReportWrapperRoute: no host Activity available.");
-            return;
+            return false;
         }
 
-        mParticle.MAUI.AndroidBinding.MParticle.Instance?.GetInternal()?.ReportWrapperRoute(screenName, routeKey, attributes, hostActivity);
+        var internalApi = mParticle.MAUI.AndroidBinding.MParticle.Instance?.GetInternal();
+        if (internalApi == null)
+        {
+            System.Diagnostics.Debug.WriteLine("[mParticle MAUI SDK] Ignoring ReportWrapperRoute: native internal API unavailable.");
+            return false;
+        }
+
+        internalApi.ReportWrapperRoute(screenName, routeKey, attributes, hostActivity);
+        return true;
     }
 
     public override void SetATTStatus(MPATTAuthorizationStatus status, long? attStatusTimestampMillis)
@@ -518,6 +591,7 @@ public class MParticleSDKImpl : MParticleSDK
         }
 
         _isInitialized = true;
+        ConfigureAutoScreenTracking(options.AutoScreenTracking);
         return this;
     }
 
@@ -532,6 +606,7 @@ public class MParticleSDKImpl : MParticleSDK
 
     public override void Destroy()
     {
+        DetachAutoScreenTracking();
         mParticle.MAUI.AndroidBinding.MParticle.Instance = null;
     }
 

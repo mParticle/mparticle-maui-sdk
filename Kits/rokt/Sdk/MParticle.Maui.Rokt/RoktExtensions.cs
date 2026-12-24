@@ -25,10 +25,10 @@ public static class MParticleRoktExtensions
 #if __IOS__
                 var native = sdk.GetBindingInstance() as mParticle.MAUI.iOSBinding.MParticle;
                 var rokt = native?.Rokt;
-                return rokt == null ? new NoOpRoktApi() : new IosRoktApi(rokt);
+                return rokt == null ? new NoOpRoktApi() : new IosRoktApi(rokt, sdk);
 #elif __ANDROID__
                 var native = sdk.GetBindingInstance() as mParticle.MAUI.AndroidBinding.MParticle;
-                return native == null ? new NoOpRoktApi() : new AndroidRoktApi(native);
+                return native == null ? new NoOpRoktApi() : new AndroidRoktApi(native, sdk);
 #else
                 return new NoOpRoktApi();
 #endif

@@ -59,6 +59,45 @@ object MParticleRoktBinding {
         }
     }
 
+    /**
+     * Selects placements while associating the request with the originating wrapper route key so
+     * the native SDK resolves that route's `screen_view_id` at dispatch time.
+     */
+    @JvmStatic
+    fun selectPlacementsForWrapperRoute(
+        identifier: String,
+        attributes: Map<String, String>?,
+        embeddedViews: Map<String, RoktEmbeddedView>?,
+        colorMode: String?,
+        cacheDurationSeconds: Long,
+        cacheAttributes: Map<String, String>?,
+        routeKey: String?,
+    ) {
+        if (routeKey.isNullOrEmpty()) {
+            selectPlacements(
+                identifier,
+                attributes,
+                embeddedViews,
+                colorMode,
+                cacheDurationSeconds,
+                cacheAttributes,
+            )
+            return
+        }
+        val rokt = MParticle.getInstance()?.rokt ?: return
+        val safeAttributes = attributes ?: emptyMap()
+        val views = embeddedViews?.mapValues { WeakReference(it.value) }
+        val config = buildConfig(colorMode, cacheDurationSeconds, cacheAttributes)
+        rokt.selectPlacementsForWrapperRoute(
+            identifier,
+            safeAttributes,
+            views,
+            null,
+            config,
+            routeKey,
+        )
+    }
+
     private fun buildConfig(
         colorMode: String?,
         cacheDurationSeconds: Long,

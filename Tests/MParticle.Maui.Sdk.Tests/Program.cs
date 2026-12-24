@@ -1,0 +1,509 @@
+using System;
+using System.Collections.Generic;
+using mParticle.MAUI;
+
+internal static class Program
+{
+    private static int _passed;
+
+    public static int Main()
+    {
+        TestRouteKeyPerPageInstance();
+        TestShellVsNavigationPageRouteKeys();
+        TestNamingPrecedence();
+        TestNoTrackAndRouteFilter();
+        TestAttributeInheritanceIsDisabled();
+        TestQueryAndFragmentStripping();
+        TestIsImplicitShellRoute();
+        TestBuildShellRoutePath();
+        TestShellRouteNormalizationAndPiiMasking();
+        TestUnwrapPageNodeWithModals();
+
+        Console.WriteLine($"Passed {_passed} unit test assertions.");
+        return 0;
+    }
+
+    private static void TestRouteKeyPerPageInstance()
+    {
+        var resolver = new AutoScreenRouteResolver();
+        var first = new PlainPage();
+        var second = new PlainPage();
+
+        var firstKeyA = resolver.GetOrCreateRouteKey(first);
+        var firstKeyB = resolver.GetOrCreateRouteKey(first);
+        var secondKey = resolver.GetOrCreateRouteKey(second);
+
+        AssertEqual(firstKeyA, firstKeyB, "Same page instance must keep the same routeKey");
+        AssertTrue(!string.IsNullOrEmpty(firstKeyA), "routeKey must be non-empty");
+        AssertTrue(firstKeyA != secondKey, "Distinct instances of the same page type must get distinct routeKeys");
+        AssertTrue(!firstKeyA!.Contains(nameof(PlainPage), StringComparison.Ordinal), "routeKey must not embed page name");
+        AssertEqual<string?>(null, resolver.GetOrCreateRouteKey(null), "Null page must return null routeKey");
+    }
+
+    private static void TestShellVsNavigationPageRouteKeys()
+    {
+        var resolver = new AutoScreenRouteResolver();
+        var shellPage = new PlainPage();
+        var shellModalPage = new EditModalPage();
+        var navPage = new PlainPage();
+
+        var shellRoute = AutoScreenRouteResolver.BuildShellRoutePath(
+            itemRoute: "animals",
+            sectionRoute: "IMPL_cats",
+            contentRoute: "cats");
+        var shellModalRoute = AutoScreenRouteResolver.BuildShellRoutePath(
+            itemRoute: "animals",
+            sectionRoute: "IMPL_cats",
+            contentRoute: "cats",
+            modalRoutes: new string?[] { "editmodal" });
+
+        // Both PageAppearing and Shell.Navigated resolve via the same live-hierarchy function.
+        var appearingName = AutoScreenRouteResolver.ResolveScreenName(shellPage, shellRoute, null, null);
+        var navigatedName = AutoScreenRouteResolver.ResolveScreenName(shellPage, shellRoute, null, null);
+        var appearingKey = resolver.GetOrCreateRouteKey(shellPage);
+        var navigatedKey = resolver.GetOrCreateRouteKey(shellPage);
+
+        AssertEqual("/animals/cats", appearingName, "Shell page must resolve to normalized live hierarchy route");
+        AssertEqual(appearingName, navigatedName, "PageAppearing and Shell.Navigated must emit the same Shell name");
+        AssertEqual(appearingKey, navigatedKey, "PageAppearing and Shell.Navigated must emit the same Shell routeKey");
+
+        var modalAppearingName = AutoScreenRouteResolver.ResolveScreenName(shellModalPage, shellModalRoute, null, null);
+        var modalNavigatedName = AutoScreenRouteResolver.ResolveScreenName(shellModalPage, shellModalRoute, null, null);
+        var modalKey = resolver.GetOrCreateRouteKey(shellModalPage);
+
+        AssertEqual("/animals/cats/editmodal", modalAppearingName, "Shell modal page must include its modal route");
+        AssertEqual(modalAppearingName, modalNavigatedName, "Shell modal PageAppearing and Navigated must agree");
+        AssertTrue(modalKey != appearingKey, "Shell modal page must get a distinct routeKey from its host page");
+
+        // NavigationPage pages have no Shell route, so they fall back to page type name with their own key.
+        var navName = AutoScreenRouteResolver.ResolveScreenName(navPage, shellRoute: null, null, null);
+        var navKey = resolver.GetOrCreateRouteKey(navPage);
+
+        AssertEqual(nameof(PlainPage), navName, "NavigationPage page must fall back to type name when no Shell route is present");
+        AssertTrue(navKey != appearingKey, "NavigationPage instance must get a distinct routeKey from Shell instance of same type");
+        AssertTrue(navKey != modalKey, "NavigationPage instance must get a distinct routeKey from Shell modal instance");
+    }
+
+    private static void TestNamingPrecedence()
+    {
+        var attrPage = new AnnotatedPage();
+        var plainPage = new PlainPage();
+
+        AssertEqual(
+            "ExtractorName",
+            AutoScreenRouteResolver.ResolveScreenName(
+                attrPage,
+                "//tabs/home?email=example@test.com",
+                _ => "ExtractorName?token=secret#frag",
+                null),
+            "NameExtractor must take precedence over attribute and Shell route, with query/fragment stripped");
+
+        AssertEqual(
+            "CustomScreen",
+            AutoScreenRouteResolver.ResolveScreenName(
+                attrPage,
+                "//tabs/home",
+                _ => "   ",
+                null),
+            "Whitespace NameExtractor result must fall back to MParticleScreenAttribute");
+
+        AssertEqual(
+            "/tabs/home",
+            AutoScreenRouteResolver.ResolveScreenName(
+                plainPage,
+                "//tabs/home?user=123#section",
+                null,
+                null),
+            "Shell route must take precedence over page type name");
+
+        AssertEqual(
+            nameof(PlainPage),
+            AutoScreenRouteResolver.ResolveScreenName(
+                plainPage,
+                null,
+                null,
+                null),
+            "Page type name must be used when no extractor, attribute, or Shell route is present");
+
+        AssertEqual(
+            nameof(PlainPage),
+            AutoScreenRouteResolver.ResolveScreenName(
+                plainPage,
+                "///?query=only",
+                null,
+                null),
+            "Root-only or query-only Shell route must fall back to page type name");
+    }
+
+    private static void TestNoTrackAndRouteFilter()
+    {
+        var noTrackPage = new NoTrackPage();
+        var plainPage = new PlainPage();
+
+        AssertEqual<string?>(
+            null,
+            AutoScreenRouteResolver.ResolveScreenName(
+                noTrackPage,
+                "//secret",
+                _ => "ShouldNotTrack",
+                null),
+            "MParticleNoTrackAttribute must suppress tracking even when NameExtractor is set");
+
+        AssertTrue(
+            !AutoScreenRouteResolver.ShouldTrackPage(noTrackPage, null),
+            "ShouldTrackPage must return false for MParticleNoTrackAttribute");
+
+        AssertEqual<string?>(
+            null,
+            AutoScreenRouteResolver.ResolveScreenName(
+                plainPage,
+                "//home",
+                null,
+                p => p is not PlainPage),
+            "RouteFilter returning false must suppress tracking");
+
+        AssertEqual(
+            nameof(PlainPage),
+            AutoScreenRouteResolver.ResolveScreenName(
+                plainPage,
+                null,
+                null,
+                p => p is PlainPage),
+            "RouteFilter returning true must allow tracking");
+    }
+
+    private static void TestAttributeInheritanceIsDisabled()
+    {
+        var noTrackChild = new DerivedFromNoTrackPage();
+        var annotatedChild = new DerivedFromAnnotatedPage();
+
+        AssertTrue(
+            AutoScreenRouteResolver.ShouldTrackPage(noTrackChild, null),
+            "MParticleNoTrackAttribute uses Inherited=false so subclasses remain tracked");
+        AssertEqual(
+            nameof(DerivedFromAnnotatedPage),
+            AutoScreenRouteResolver.ResolveScreenName(annotatedChild, null, null, null),
+            "MParticleScreenAttribute uses Inherited=false so subclasses fall back to their own type name");
+    }
+
+    private static void TestQueryAndFragmentStripping()
+    {
+        AssertEqual("/orders", AutoScreenRouteResolver.StripQueryAndFragment("/orders?id=42"), "Query must be stripped");
+        AssertEqual("/orders", AutoScreenRouteResolver.StripQueryAndFragment("/orders#top"), "Fragment must be stripped");
+        AssertEqual("/orders", AutoScreenRouteResolver.StripQueryAndFragment("  /orders#top?x=1  "), "First of query/fragment must cut");
+        AssertEqual<string?>(null, AutoScreenRouteResolver.StripQueryAndFragment("?a=b"), "Query-only string must return null");
+        AssertEqual<string?>(null, AutoScreenRouteResolver.StripQueryAndFragment("   "), "Whitespace must return null");
+    }
+
+    private static void TestIsImplicitShellRoute()
+    {
+        AssertTrue(AutoScreenRouteResolver.IsImplicitShellRoute(null), "Null route is implicit");
+        AssertTrue(AutoScreenRouteResolver.IsImplicitShellRoute(""), "Empty route is implicit");
+        AssertTrue(AutoScreenRouteResolver.IsImplicitShellRoute("   "), "Whitespace route is implicit");
+        AssertTrue(AutoScreenRouteResolver.IsImplicitShellRoute("IMPL_TabBar1"), "IMPL_ route is implicit");
+        AssertTrue(AutoScreenRouteResolver.IsImplicitShellRoute("D_FAULT_ShellContent2"), "D_FAULT_ route is implicit");
+        AssertTrue(AutoScreenRouteResolver.IsImplicitShellRoute("/IMPL_Section"), "Leading slash before IMPL_ is implicit");
+        AssertTrue(AutoScreenRouteResolver.IsImplicitShellRoute("?id=42"), "Query-only route is implicit");
+        AssertTrue(AutoScreenRouteResolver.IsImplicitShellRoute("/#top"), "Fragment-only route is implicit");
+        AssertTrue(AutoScreenRouteResolver.IsImplicitShellRoute("/ /"), "Slash-wrapped whitespace route is implicit");
+        AssertTrue(!AutoScreenRouteResolver.IsImplicitShellRoute("home"), "Explicit route is not implicit");
+        AssertTrue(!AutoScreenRouteResolver.IsImplicitShellRoute("editmodal"), "Explicit modal route is not implicit");
+    }
+
+    private static void TestBuildShellRoutePath()
+    {
+        AssertEqual(
+            "/tabs/home",
+            AutoScreenRouteResolver.BuildShellRoutePath("tabs", "IMPL_home", "home"),
+            "Implicit section segment must be skipped");
+
+        AssertEqual(
+            "/animals/cats/details",
+            AutoScreenRouteResolver.BuildShellRoutePath(
+                "animals",
+                "D_FAULT_Section",
+                "cats",
+                stackRoutes: new string?[] { "details" }),
+            "Stack page route must append after content route while skipping D_FAULT_");
+
+        AssertEqual(
+            "/animals/cats/details/sub",
+            AutoScreenRouteResolver.BuildShellRoutePath(
+                "animals",
+                null,
+                "cats",
+                stackRoutes: new string?[] { "details?id=42", "sub#top" }),
+            "Multiple stack routes must append in order with query and fragment stripped");
+
+        AssertEqual(
+            "/animals/cats/editmodal",
+            AutoScreenRouteResolver.BuildShellRoutePath(
+                "animals",
+                "IMPL_cats",
+                "cats",
+                modalRoutes: new string?[] { "editmodal" }),
+            "Shell modal route must append after content route");
+
+        AssertEqual(
+            "/animals/cats/details/modal1/modal2",
+            AutoScreenRouteResolver.BuildShellRoutePath(
+                "animals",
+                "IMPL_cats",
+                "cats",
+                stackRoutes: new string?[] { "details" },
+                modalRoutes: new string?[] { "modal1", "", "modal2" }),
+            "Modal stack must append explicit modal routes and skip empty entries");
+
+        AssertEqual(
+            "/details",
+            AutoScreenRouteResolver.BuildShellRoutePath(
+                "D_FAULT_TabBar1",
+                "IMPL_Section1",
+                "D_FAULT_Content1",
+                stackRoutes: new string?[] { "details" }),
+            "Unnamed hierarchy with pushed route must return the pushed route");
+
+        AssertEqual<string?>(
+            null,
+            AutoScreenRouteResolver.BuildShellRoutePath(
+                "D_FAULT_TabBar1",
+                "IMPL_Section1",
+                "D_FAULT_Content1"),
+            "All-implicit hierarchy must return null so caller falls back to page type name");
+
+        AssertEqual(
+            "/orders/:id",
+            AutoScreenRouteResolver.BuildShellRoutePath(
+                "orders",
+                null,
+                null,
+                stackRoutes: new string?[] { "8812?email=user@example.com" }),
+            "BuildShellRoutePath must normalize and mask sensitive segments");
+
+        AssertEqual(
+            "/animals/monkeys/details",
+            AutoScreenRouteResolver.BuildShellRoutePath(
+                "animals",
+                "IMPL_monkeys",
+                "monkeys",
+                stackRoutes: new string?[] { "monkeys/details" }),
+            "Contextual two-segment stack route must collapse overlapping leading segment");
+
+        AssertEqual(
+            "/animals/monkeys/details/reviews",
+            AutoScreenRouteResolver.BuildShellRoutePath(
+                "animals",
+                null,
+                "monkeys",
+                stackRoutes: new string?[] { "animals/monkeys/details", "details/reviews" }),
+            "Multi-segment contextual routes must collapse all leading overlapping segments");
+
+        AssertEqual(
+            "/animals/monkeys/details/edit",
+            AutoScreenRouteResolver.BuildShellRoutePath(
+                "animals",
+                null,
+                "monkeys",
+                stackRoutes: new string?[] { "monkeys/details" },
+                modalRoutes: new string?[] { "details/edit" }),
+            "Contextual modal route must collapse overlapping leading segment");
+
+        AssertEqual(
+            "/animals/mammals/monkeys/details",
+            AutoScreenRouteResolver.BuildShellRoutePath(
+                "animals",
+                null,
+                "mammals/monkeys",
+                stackRoutes: new string?[] { "monkeys/details" }),
+            "Multi-segment content route must collapse against contextual stack route");
+
+        AssertEqual(
+            "/animals/monkeys/details/details",
+            AutoScreenRouteResolver.BuildShellRoutePath(
+                "animals",
+                null,
+                "monkeys",
+                stackRoutes: new string?[] { "details", "details" }),
+            "Single-segment recursive push must keep the leaf segment");
+
+        AssertEqual(
+            "/animals/monkeys/details/details",
+            AutoScreenRouteResolver.BuildShellRoutePath(
+                "animals",
+                null,
+                "monkeys",
+                stackRoutes: new string?[] { "monkeys/details", "monkeys/details" }),
+            "Recursive push of a contextual route must collapse the full overlap and keep the leaf segment");
+
+        AssertEqual(
+            "/tabs/home",
+            AutoScreenRouteResolver.BuildShellRoutePath("tabs", "/ /", "home"),
+            "Slash-wrapped whitespace section route must be skipped");
+    }
+
+    private static void TestShellRouteNormalizationAndPiiMasking()
+    {
+        AssertEqual(
+            "/orders/:id",
+            AutoScreenRouteResolver.NormalizeShellRoute("//orders/8812?email=user@example.com"),
+            "Numeric segment must be masked and query stripped");
+
+        AssertEqual(
+            "/users/:id/profile",
+            AutoScreenRouteResolver.NormalizeShellRoute("//users/550e8400-e29b-41d4-a716-446655440000/profile"),
+            "Hyphenated UUID segment must be masked");
+
+        AssertEqual(
+            "/items/:id",
+            AutoScreenRouteResolver.NormalizeShellRoute("//items/0123456789abcdef0123456789abcdef"),
+            "Compact 32-hex UUID segment must be masked");
+
+        AssertEqual(
+            "/users/:id",
+            AutoScreenRouteResolver.NormalizeShellRoute("//users/person%40example.com"),
+            "Encoded email segment must be masked");
+
+        AssertEqual(
+            "/contact/:id",
+            AutoScreenRouteResolver.NormalizeShellRoute("//contact/00-00-00-00"),
+            "Formatted phone-like digit-and-separator segment must be masked");
+
+        AssertEqual(
+            "/profile/:id",
+            AutoScreenRouteResolver.NormalizeShellRoute("//profile/1990-01-15"),
+            "Formatted date segment must be masked");
+
+        AssertEqual(
+            "/catalog/shoes/v2",
+            AutoScreenRouteResolver.NormalizeShellRoute("///catalog/shoes/v2/"),
+            "Non-sensitive path segments must be preserved with normalized slashes");
+    }
+
+    private static void TestUnwrapPageNodeWithModals()
+    {
+        // Regression: after a modal push completes, MAUI points the modal's Navigation at the
+        // window's Navigation, so modal.Navigation.ModalStack has the modal itself on top.
+        var shell = new TestPageNode { IsContainer = true };
+        var modal = new TestPageNode();
+        shell.Child = new TestPageNode();
+        shell.ModalTop = modal;
+        modal.ModalTop = modal;
+
+        AssertTrue(
+            ReferenceEquals(modal, UnwrapTestNode(shell)),
+            "Modal whose ModalStack points to itself must unwrap to the modal instead of null");
+
+        // Modal NavigationPage wrapping a leaf page where both share the window ModalStack.
+        var modalNavChild = new TestPageNode();
+        var modalNav = new TestPageNode { IsContainer = true, Child = modalNavChild };
+        shell.ModalTop = modalNav;
+        modalNav.ModalTop = modalNav;
+        modalNavChild.ModalTop = modalNav;
+
+        AssertTrue(
+            ReferenceEquals(modalNavChild, UnwrapTestNode(shell)),
+            "Modal NavigationPage sharing the window ModalStack must unwrap to its child page");
+
+        // Stacked modals resolve through intermediate modals to the top modal without looping.
+        var outerModal = new TestPageNode();
+        var innerModal = new TestPageNode();
+        shell.ModalTop = outerModal;
+        outerModal.ModalTop = innerModal;
+        innerModal.ModalTop = innerModal;
+
+        AssertTrue(
+            ReferenceEquals(innerModal, UnwrapTestNode(shell)),
+            "Stacked modals must resolve to the top modal");
+
+        // An empty modal container must still return null rather than the container itself.
+        var emptyModalNav = new TestPageNode { IsContainer = true, Child = null };
+        shell.ModalTop = emptyModalNav;
+        emptyModalNav.ModalTop = emptyModalNav;
+
+        AssertEqual<TestPageNode?>(
+            null,
+            UnwrapTestNode(shell),
+            "Empty modal container must return null");
+
+        // Non-modal container chain unwraps through all containers.
+        var leaf = new TestPageNode();
+        var navContainer = new TestPageNode { IsContainer = true, Child = leaf };
+        var rootShell = new TestPageNode { IsContainer = true, Child = navContainer };
+
+        AssertTrue(
+            ReferenceEquals(leaf, UnwrapTestNode(rootShell)),
+            "Non-modal container chain must unwrap to the leaf page");
+
+        // Container cycle terminates safely with null.
+        var cycleA = new TestPageNode { IsContainer = true };
+        var cycleB = new TestPageNode { IsContainer = true, Child = cycleA };
+        cycleA.Child = cycleB;
+
+        AssertEqual<TestPageNode?>(
+            null,
+            UnwrapTestNode(cycleA),
+            "Container cycle must return null");
+    }
+
+    private static TestPageNode? UnwrapTestNode(TestPageNode? root)
+    {
+        return AutoScreenRouteResolver.UnwrapPageNode(
+            root,
+            static n => n.ModalTop,
+            static n => n.IsContainer,
+            static n => n.Child);
+    }
+
+    private static void AssertTrue(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new InvalidOperationException($"FAIL: {message}");
+        }
+
+        _passed++;
+    }
+
+    private static void AssertEqual<T>(T expected, T actual, string message)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+        {
+            throw new InvalidOperationException($"FAIL: {message} (expected={expected}, actual={actual})");
+        }
+
+        _passed++;
+    }
+
+    private class PlainPage
+    {
+    }
+
+    private sealed class EditModalPage
+    {
+    }
+
+    [MParticleScreen("CustomScreen")]
+    private class AnnotatedPage
+    {
+    }
+
+    private sealed class DerivedFromAnnotatedPage : AnnotatedPage
+    {
+    }
+
+    [MParticleNoTrack]
+    private class NoTrackPage
+    {
+    }
+
+    private sealed class DerivedFromNoTrackPage : NoTrackPage
+    {
+    }
+
+    private sealed class TestPageNode
+    {
+        public bool IsContainer { get; set; }
+        public TestPageNode? Child { get; set; }
+        public TestPageNode? ModalTop { get; set; }
+    }
+}

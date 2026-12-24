@@ -1,0 +1,456 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Threading;
+
+namespace mParticle.MAUI;
+
+/// <summary>
+/// Overrides the automatically tracked screen name for a MAUI page type.
+/// </summary>
+/// <remarks>
+/// Uses <c>Inherited = false</c>, so subclasses of an annotated page type do not inherit this
+/// override and must apply the attribute directly.
+/// </remarks>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
+public sealed class MParticleScreenAttribute : Attribute
+{
+    public string ScreenName { get; }
+
+    public MParticleScreenAttribute(string screenName)
+    {
+        ScreenName = screenName;
+    }
+}
+
+/// <summary>
+/// Excludes a MAUI page type from automatic screen tracking.
+/// </summary>
+/// <remarks>
+/// Uses <c>Inherited = false</c>, so subclasses of an excluded page type are still tracked unless
+/// annotated directly.
+/// </remarks>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
+public sealed class MParticleNoTrackAttribute : Attribute
+{
+}
+
+/// <summary>
+/// Pure route-key assignment, naming precedence, live Shell route formatting, and route
+/// normalization helpers shared by automatic screen tracking and unit tests.
+/// </summary>
+internal sealed class AutoScreenRouteResolver
+{
+    private static long _nextRouteId;
+    private readonly ConditionalWeakTable<object, string> _pageRouteKeys = new();
+
+    public string? GetOrCreateRouteKey(object? page)
+    {
+        if (page == null)
+        {
+            return null;
+        }
+
+        return _pageRouteKeys.GetValue(
+            page,
+            _ => $"maui-page-{Interlocked.Increment(ref _nextRouteId)}");
+    }
+
+    public static bool ShouldTrackPage(object? page, Func<object, bool>? routeFilter)
+    {
+        if (page == null)
+        {
+            return false;
+        }
+
+        if (page.GetType().IsDefined(typeof(MParticleNoTrackAttribute), inherit: false))
+        {
+            return false;
+        }
+
+        if (routeFilter != null && !routeFilter(page))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    public static string? ResolveScreenName(
+        object? page,
+        string? shellRoute,
+        Func<object, string?>? nameExtractor,
+        Func<object, bool>? routeFilter)
+    {
+        if (!ShouldTrackPage(page, routeFilter))
+        {
+            return null;
+        }
+
+        return ResolveScreenNameForAllowedPage(page!, shellRoute, nameExtractor);
+    }
+
+    public static string? ResolveExplicitScreenName(
+        object page,
+        Func<object, string?>? nameExtractor)
+    {
+        if (nameExtractor != null)
+        {
+            var extracted = StripQueryAndFragment(nameExtractor(page));
+            if (!string.IsNullOrWhiteSpace(extracted))
+            {
+                return extracted;
+            }
+        }
+
+        var screenAttr = (MParticleScreenAttribute?)Attribute.GetCustomAttribute(
+            page.GetType(),
+            typeof(MParticleScreenAttribute),
+            inherit: false);
+        if (screenAttr != null && !string.IsNullOrWhiteSpace(screenAttr.ScreenName))
+        {
+            return screenAttr.ScreenName.Trim();
+        }
+
+        return null;
+    }
+
+    public static string ResolveScreenNameForAllowedPage(
+        object page,
+        string? shellRoute,
+        Func<object, string?>? nameExtractor)
+    {
+        var explicitName = ResolveExplicitScreenName(page, nameExtractor);
+        if (!string.IsNullOrWhiteSpace(explicitName))
+        {
+            return explicitName;
+        }
+
+        var normalizedRoute = NormalizeShellRoute(shellRoute);
+        if (!string.IsNullOrWhiteSpace(normalizedRoute))
+        {
+            return normalizedRoute;
+        }
+
+        return page.GetType().Name;
+    }
+
+    public static bool IsImplicitShellRoute(string? route)
+    {
+        var stripped = StripQueryAndFragment(route);
+        if (string.IsNullOrWhiteSpace(stripped))
+        {
+            return true;
+        }
+
+        var start = 0;
+        while (start < stripped.Length && (stripped[start] == '/' || char.IsWhiteSpace(stripped[start])))
+        {
+            start++;
+        }
+
+        return start >= stripped.Length ||
+               stripped.AsSpan(start).StartsWith("IMPL_", StringComparison.Ordinal) ||
+               stripped.AsSpan(start).StartsWith("D_FAULT_", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Builds a normalized Shell route path from live hierarchy segments (item, section, content,
+    /// stack, and modal routes), skipping implicit <c>IMPL_</c> and <c>D_FAULT_</c> segments and
+    /// collapsing leading stack or modal segments that repeat the path built so far.
+    /// </summary>
+    public static string? BuildShellRoutePath(
+        string? itemRoute,
+        string? sectionRoute,
+        string? contentRoute,
+        IReadOnlyList<string?>? stackRoutes = null,
+        IReadOnlyList<string?>? modalRoutes = null)
+    {
+        var segments = new List<string>();
+        AddExplicitRoute(segments, itemRoute);
+        AddExplicitRoute(segments, sectionRoute);
+        AddExplicitRoute(segments, contentRoute);
+        AddCollapsedRoutes(segments, stackRoutes);
+        AddCollapsedRoutes(segments, modalRoutes);
+
+        if (segments.Count == 0)
+        {
+            return null;
+        }
+
+        return NormalizeShellRoute("/" + string.Join('/', segments));
+    }
+
+    public static string? StripQueryAndFragment(string? rawRoute)
+    {
+        if (string.IsNullOrWhiteSpace(rawRoute))
+        {
+            return null;
+        }
+
+        var trimmed = rawRoute.Trim();
+        var queryIndex = trimmed.IndexOf('?');
+        var fragmentIndex = trimmed.IndexOf('#');
+        var cutIndex = -1;
+
+        if (queryIndex >= 0 && fragmentIndex >= 0)
+        {
+            cutIndex = Math.Min(queryIndex, fragmentIndex);
+        }
+        else if (queryIndex >= 0)
+        {
+            cutIndex = queryIndex;
+        }
+        else if (fragmentIndex >= 0)
+        {
+            cutIndex = fragmentIndex;
+        }
+
+        var stripped = cutIndex >= 0 ? trimmed.Substring(0, cutIndex).Trim() : trimmed;
+        return string.IsNullOrWhiteSpace(stripped) ? null : stripped;
+    }
+
+    public static string? NormalizeShellRoute(string? rawRoute)
+    {
+        var stripped = StripQueryAndFragment(rawRoute);
+        if (string.IsNullOrWhiteSpace(stripped))
+        {
+            return null;
+        }
+
+        var path = stripped.Trim('/').Trim();
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 0)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < segments.Length; i++)
+        {
+            segments[i] = MaskSensitiveSegment(segments[i]);
+        }
+
+        return "/" + string.Join('/', segments);
+    }
+
+    /// <summary>
+    /// Walks modal and container pages to the active visible leaf page, guarding against cycles
+    /// (for example when MAUI points a modal page's <c>Navigation.ModalStack</c> at itself).
+    /// </summary>
+    public static T? UnwrapPageNode<T>(
+        T? page,
+        Func<T, T?> getModalTop,
+        Func<T, bool> isContainer,
+        Func<T, T?> getContainerChild) where T : class
+    {
+        var visited = new HashSet<T>(ReferenceEqualityComparer.Instance);
+        while (page != null)
+        {
+            if (!visited.Add(page))
+            {
+                return null;
+            }
+
+            var modalPage = getModalTop(page);
+            if (modalPage != null && !visited.Contains(modalPage))
+            {
+                page = modalPage;
+                continue;
+            }
+
+            if (isContainer(page))
+            {
+                page = getContainerChild(page);
+                continue;
+            }
+
+            return page;
+        }
+
+        return null;
+    }
+
+    private static void AddCollapsedRoutes(List<string> segments, IReadOnlyList<string?>? routes)
+    {
+        if (routes == null)
+        {
+            return;
+        }
+
+        for (var i = 0; i < routes.Count; i++)
+        {
+            AddCollapsedRoute(segments, routes[i]);
+        }
+    }
+
+    private static void AddExplicitRoute(List<string> segments, string? route)
+    {
+        var parts = SplitExplicitRoute(route);
+        if (parts == null)
+        {
+            return;
+        }
+
+        for (var i = 0; i < parts.Length; i++)
+        {
+            segments.Add(parts[i]);
+        }
+    }
+
+    private static void AddCollapsedRoute(List<string> segments, string? route)
+    {
+        var incoming = SplitExplicitRoute(route);
+        if (incoming == null)
+        {
+            return;
+        }
+
+        var overlap = FindLongestOverlap(segments, incoming);
+        // Preserve at least the leaf segment so recursive pushes of the same route stay distinct.
+        if (overlap >= incoming.Length)
+        {
+            overlap = incoming.Length - 1;
+        }
+
+        for (var i = overlap; i < incoming.Length; i++)
+        {
+            segments.Add(incoming[i]);
+        }
+    }
+
+    private static int FindLongestOverlap(IReadOnlyList<string> existing, string[] incoming)
+    {
+        var m = incoming.Length;
+        var n = existing.Count;
+        if (m == 0 || n == 0)
+        {
+            return 0;
+        }
+
+        var lps = new int[m];
+        for (var i = 1; i < m; i++)
+        {
+            var len = lps[i - 1];
+            while (len > 0 && !string.Equals(incoming[i], incoming[len], StringComparison.Ordinal))
+            {
+                len = lps[len - 1];
+            }
+
+            if (string.Equals(incoming[i], incoming[len], StringComparison.Ordinal))
+            {
+                len++;
+            }
+
+            lps[i] = len;
+        }
+
+        var matched = 0;
+        var start = Math.Max(0, n - m);
+        for (var i = start; i < n; i++)
+        {
+            while (matched > 0 && !string.Equals(existing[i], incoming[matched], StringComparison.Ordinal))
+            {
+                matched = lps[matched - 1];
+            }
+
+            if (string.Equals(existing[i], incoming[matched], StringComparison.Ordinal))
+            {
+                matched++;
+                if (matched == m && i < n - 1)
+                {
+                    matched = lps[matched - 1];
+                }
+            }
+        }
+
+        return matched;
+    }
+
+    private static string[]? SplitExplicitRoute(string? route)
+    {
+        if (IsImplicitShellRoute(route))
+        {
+            return null;
+        }
+
+        var stripped = StripQueryAndFragment(route);
+        if (string.IsNullOrWhiteSpace(stripped))
+        {
+            return null;
+        }
+
+        var rawParts = stripped.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        List<string>? parts = null;
+        for (var i = 0; i < rawParts.Length; i++)
+        {
+            var part = rawParts[i].Trim();
+            if (part.Length == 0)
+            {
+                continue;
+            }
+
+            parts ??= new List<string>(rawParts.Length);
+            parts.Add(part);
+        }
+
+        return parts != null && parts.Count > 0 ? parts.ToArray() : null;
+    }
+
+    private static string MaskSensitiveSegment(string segment)
+    {
+        var decoded = Uri.UnescapeDataString(segment);
+        if (IsAllAsciiDigits(decoded) ||
+            Guid.TryParseExact(decoded, "D", out _) ||
+            (decoded.Length == 32 && Guid.TryParseExact(decoded, "N", out _)) ||
+            decoded.Contains('@') ||
+            IsPhoneOrDateLike(decoded))
+        {
+            return ":id";
+        }
+
+        return segment;
+    }
+
+    private static bool IsPhoneOrDateLike(string value)
+    {
+        var digitCount = 0;
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (c >= '0' && c <= '9')
+            {
+                digitCount++;
+            }
+            else if (c != '-' && c != '.' && c != '_' && c != '+' && c != '(' && c != ')' && c != ' ')
+            {
+                return false;
+            }
+        }
+
+        return digitCount >= 6;
+    }
+
+    private static bool IsAllAsciiDigits(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (c < '0' || c > '9')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

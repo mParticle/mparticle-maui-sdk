@@ -65,6 +65,9 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore
 
+      - name: Run unit tests
+        run: dotnet run --project Tests/MParticle.Maui.Sdk.Tests/MParticle.Maui.Sdk.Tests.csproj
+
       - name: Resolve SPM dependencies for iOS binding
         run: |
           cd ${{ env.SDK_PATH }}/macios/native/mParticleBinding

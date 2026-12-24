@@ -107,6 +107,51 @@ MParticle.Instance.LogScreenEvent
 );
 ```
 
+#### Automatic screen tracking
+
+Automatic screen tracking starts with no extra code once the workspace's iOS or Android input has **Automatically Log Screen Views** enabled in mParticle (**Setup → Inputs → Platforms → Advanced Settings**). Requires mParticle Android SDK `6.3.0+` and iOS SDK `9.11.0+` (bundled with this MAUI SDK release).
+
+To opt out or customize tracking on the app side, configure `MParticleOptions.AutoScreenTracking` (where `Enabled` defaults to `true`):
+
+```cs
+MParticle.Instance.Initialize(new MParticleOptions()
+{
+    ApiKey = apiKey,
+    ApiSecret = apiSecret,
+    AutoScreenTracking = new AutoScreenTrackingOptions
+    {
+        Enabled = true,
+        RouteFilter = page => page is not MyIgnoredPage,
+        NameExtractor = page => page switch
+        {
+            MyCheckoutPage => "Checkout",
+            MySettingsPage => "Settings",
+            _ => null
+        }
+    }
+});
+```
+
+- **What is tracked:**
+  - `Shell`, `NavigationPage`, `TabbedPage`, and `FlyoutPage` navigation, as well as modal pages.
+  - Container pages (`Shell`, `NavigationPage`, `TabbedPage`, `FlyoutPage`) and the `FlyoutPage` menu (`Flyout`) page are skipped.
+  - Pages inside a modal `NavigationPage` are tracked individually (the `NavigationPage` container is skipped; if a Shell modal `NavigationPage` has an explicit route, that route is used in the standard naming precedence after `NameExtractor` and `[MParticleScreen]` and before the page type name).
+- **Screen naming and exclusions:**
+  - Names resolve in order: `NameExtractor`, `[MParticleScreen("...")]`, normalized Shell route, and finally the page type name.
+  - Annotate pages with `[MParticleNoTrack]` to exclude them from tracking. Both `[MParticleNoTrack]` and `[MParticleScreen]` use `Inherited = false`, so subclasses are not affected unless annotated directly.
+- **What is sent:**
+  - Query strings, parameters (`?...`), and fragments (`#...`) are stripped from Shell routes and `NameExtractor` output (static `[MParticleScreen]` values are trimmed and sent as written).
+  - Numeric, UUID (hyphenated and 32-hex compact), email-like (containing `@`, including percent-encoded `%40`), phone-like, and date-like Shell path segments (6 or more ASCII digits with only `-`, `.`, `_`, `+`, `(`, `)`, or spaces) are masked as `:id`.
+  - `NameExtractor` output is sent as is (trimmed, with query and fragment stripped). Use a fixed type-to-name mapping instead of dynamic values such as `page.Title`, which can hold names or order numbers.
+- **Rokt placements:** `SelectPlacements` automatically carries the active page's `screen_view_id` (via its per-page-instance `routeKey`) for tracked pages; excluded pages send an unkeyed placement request.
+- **Manual logging:** Calling `LogScreen` manually turns automatic screen views off for that app version.
+- **Android R8:** If your app enables R8 shrinking (`AndroidLinkTool=r8`), confirm that automatic screen tracking and keyed placements still work in Release builds, or add keep rules as needed.
+- **Troubleshooting:** Nothing is logged automatically when:
+  - The workspace input's **Automatically Log Screen Views** flag is off (configuration is cached by the native SDK, so reinstall the app after enabling it).
+  - `AutoScreenTrackingOptions.Enabled` is `false`.
+  - A manual screen event latch has been set for the current app version.
+  - The SDK was initialized long before `Application.Current` existed (the attach retry stops after 30 attempts, about 27 seconds).
+
 ### Identity
 
 Version 3 of the MParticle MAUI SDK supports the full range of Identity Sync features. For more indepth information about MParticle's Identity features, checkout either the [Android docs](http://docs.mparticle.com/developers/sdk/android/identity/) or the [iOS docs](http://docs.mparticle.com/developers/sdk/ios/identity) on the topic

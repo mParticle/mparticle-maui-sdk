@@ -17,13 +17,15 @@ namespace mParticle.MAUI.Rokt;
 internal sealed class AndroidRoktApi : RoktApi
 {
     private readonly AndroidBinding.MParticle _mparticleInstance;
+    private readonly MParticleSDK? _sdk;
 
     // Hold event subscriptions/listeners so they are not garbage collected while active.
     private static readonly List<object> EventSubscriptions = new List<object>();
 
-    internal AndroidRoktApi(AndroidBinding.MParticle mparticleInstance)
+    internal AndroidRoktApi(AndroidBinding.MParticle mparticleInstance, MParticleSDK? sdk = null)
     {
         _mparticleInstance = mparticleInstance;
+        _sdk = sdk;
     }
 
     internal override object NativeHandle => _mparticleInstance;
@@ -50,6 +52,20 @@ internal sealed class AndroidRoktApi : RoktApi
             colorMode = ConvertColorMode(config.ColorMode);
             cacheDurationSeconds = config.CacheDuration ?? 0;
             cacheAttributes = config.CacheAttributes;
+        }
+
+        var routeKey = _sdk?.GetActiveWrapperRouteKey();
+        if (!string.IsNullOrEmpty(routeKey))
+        {
+            NativeRokt.SelectPlacementsForWrapperRoute(
+                identifier,
+                attributes,
+                nativeViews,
+                colorMode,
+                cacheDurationSeconds,
+                cacheAttributes,
+                routeKey);
+            return;
         }
 
         NativeRokt.SelectPlacements(identifier, attributes, nativeViews, colorMode, cacheDurationSeconds, cacheAttributes);

@@ -1,5 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using Microsoft.Maui.Controls;
+
+[assembly: InternalsVisibleTo("mParticle.Maui.Kits.Rokt")]
 
 namespace mParticle.MAUI;
 
@@ -130,6 +134,27 @@ public interface ICart
     void SetMaximumProductCountAndroid(int max);
 }
 
+public sealed class AutoScreenTrackingOptions
+{
+    /// <summary>
+    /// Enables automatic screen tracking on SDK initialization. Set to <c>false</c> to opt out.
+    /// </summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// Optional predicate that returns <c>false</c> to skip tracking a page.
+    /// </summary>
+    public Func<Page, bool>? RouteFilter { get; set; }
+
+    /// <summary>
+    /// Optional custom screen name extractor. Returning null or whitespace falls back to
+    /// <see cref="MParticleScreenAttribute"/>, normalized Shell route, and then page type name.
+    /// Pages marked with <see cref="MParticleNoTrackAttribute"/> are always skipped. Both
+    /// attributes use <c>Inherited = false</c>, so subclasses must be annotated directly.
+    /// </summary>
+    public Func<Page, string?>? NameExtractor { get; set; }
+}
+
 public sealed class MParticleOptions
 {
     public InstallType InstallType = InstallType.AutoDetect;
@@ -149,6 +174,7 @@ public sealed class MParticleOptions
     public PushRegistration PushRegistration;
     public OnUserIdentified IdentityStateListener;
     public AttributionListener AttributionListener;
+    public AutoScreenTrackingOptions AutoScreenTracking = new AutoScreenTrackingOptions();
 }
 
 public sealed class IdentityApiRequest
@@ -469,6 +495,11 @@ public abstract class MParticleSDK
 
     internal virtual void ReportWrapperRoute(string? screenName, string? routeKey, Dictionary<string, string>? attributes = null, object? host = null)
     {
+    }
+
+    internal virtual string? GetActiveWrapperRouteKey()
+    {
+        return null;
     }
 
     /// <summary>

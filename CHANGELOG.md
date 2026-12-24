@@ -9,9 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added automatic screen tracking for .NET MAUI apps (`AutoScreenTrackingOptions`, `MParticleScreenAttribute`, and `MParticleNoTrackAttribute`), enabled automatically on `Initialize` with opt-out via `MParticleOptions.AutoScreenTracking.Enabled = false`.
+- Hooks `Application.Current.PageAppearing` and `Shell.Current.Navigated`, builds Shell routes from the live Shell hierarchy (`ShellItem`, `ShellSection`, `ShellContent`, navigation stack, and modal stack, skipping `IMPL_`/`D_FAULT_`) using the same path helper in both events so native dedupes them, assigns unique per-page-instance `routeKey` values, skips `FlyoutPage` menu pages, strips query/fragment strings, and masks numeric, UUID, email-like, phone-like, and date-like Shell path segments.
+- Wired keyed Rokt placement requests (`selectPlacementsForWrapperRoute` on Android and `mp_selectPlacements:attributes:embeddedViews:config:onEvent:routeKey:` on iOS) so placements invoked from `Page.OnAppearing` resolve to the matching auto-tracked screen view ID.
+
 ### Changed
 
-- Android now bundles mParticle Android SDK `6.3.0` (up from `6.2.0`), and iOS now builds against mParticle Apple SDK `9.11.0` and the Rokt integration `9.11.0` (up from `9.9.0`). Added internal native bindings for the `reportWrapperRoute` wrapper screen tracking SPI on both platforms. On Android, the previously public `MParticle.InvokeInternal()` binding accessor is renamed to `GetInternal` and made internal; the `6.3.0` binding also surfaces public `MParticle.IAutoScreenEnabledListener` and deprecated `MParticle.Internal` methods.
+- Android now bundles mParticle Android SDK `6.3.0` (up from `6.2.0`), and iOS now builds against mParticle Apple SDK `9.11.0` and the Rokt integration `9.11.0` (up from `9.9.0`). Added internal native bindings for the `reportWrapperRoute` wrapper screen tracking SPI on both platforms. On Android, the previously public `MParticle.InvokeInternal()` binding accessor is renamed to `GetInternal` and made internal; the `6.3.0` binding also surfaces public `MParticle.IAutoScreenEnabledListener` and deprecated `MParticle.Internal` methods. The Android binding transforms also mark `MParticle.Internal.isAutoScreenTrackingActive`, `addAutoScreenEnabledListener`, and `removeAutoScreenEnabledListener` as internal.
 
 ## [5.1.0] - 2026-12-16
 

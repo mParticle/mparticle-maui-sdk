@@ -12,12 +12,17 @@ namespace mParticle.MAUI.Rokt;
 
 internal sealed class IosRoktApi : RoktApi
 {
+    private static readonly ObjCRuntime.Selector SelectPlacementsForWrapperRouteSelector =
+        new ObjCRuntime.Selector("mp_selectPlacements:attributes:embeddedViews:config:onEvent:routeKey:");
+
     private readonly iOSBinding.MPRokt _roktInstance;
+    private readonly MParticleSDK? _sdk;
     private static readonly Dictionary<string, RoktEmbeddedView> EmbeddedViews = new();
 
-    internal IosRoktApi(iOSBinding.MPRokt roktInstance)
+    internal IosRoktApi(iOSBinding.MPRokt roktInstance, MParticleSDK? sdk = null)
     {
         _roktInstance = roktInstance;
+        _sdk = sdk;
     }
 
     internal override object NativeHandle => _roktInstance;
@@ -49,6 +54,20 @@ internal sealed class IosRoktApi : RoktApi
                 view.HeightRequest = sizeChanged.UpdatedHeight;
             }
         };
+
+        var routeKey = _sdk?.GetActiveWrapperRouteKey();
+        if (!string.IsNullOrEmpty(routeKey) && _roktInstance.RespondsToSelector(SelectPlacementsForWrapperRouteSelector))
+        {
+            iOSBinding.MPRokt_WrapperRouteSPI.SelectPlacementsForWrapperRouteInternal(
+                _roktInstance,
+                identifier,
+                nsAttributes,
+                nsEmbeddedViews,
+                nsConfig,
+                enhancedCallbacks,
+                routeKey);
+            return;
+        }
 
         _roktInstance.SelectPlacements(identifier, nsAttributes, nsEmbeddedViews, nsConfig, enhancedCallbacks);
     }

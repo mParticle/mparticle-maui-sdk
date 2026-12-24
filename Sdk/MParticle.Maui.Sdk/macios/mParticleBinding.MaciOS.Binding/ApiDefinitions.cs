@@ -1489,4 +1489,21 @@ namespace mParticle.MAUI.iOSBinding {
         [NullAllowed, Export("getSessionId")]
         string GetSessionId();
     }
+
+    // Undocumented wrapper route placement SPI on MPRokt (omitted from public MPRokt.h).
+    [Category]
+    [BaseType(typeof(MPRokt))]
+    [Internal]
+    interface MPRokt_WrapperRouteSPI
+    {
+        // -(void)mp_selectPlacements:(NSString * _Nonnull)identifier attributes:(NSDictionary<NSString *, NSString *> * _Nullable)attributes embeddedViews:(NSDictionary<NSString *, RoktEmbeddedView *> * _Nullable)embeddedViews config:(RoktConfig * _Nullable)config onEvent:(void (^ _Nullable)(RoktEvent * _Nonnull))onEvent routeKey:(NSString * _Nullable)routeKey;
+        [Export("mp_selectPlacements:attributes:embeddedViews:config:onEvent:routeKey:")]
+        void SelectPlacementsForWrapperRouteInternal(
+            string identifier,
+            [NullAllowed] NSDictionary<NSString, NSString> attributes,
+            [NullAllowed] NSDictionary embeddedViews,
+            [NullAllowed] RoktConfig config,
+            [NullAllowed] Action<RoktEvent> onEvent,
+            [NullAllowed] string routeKey);
+    }
 }
