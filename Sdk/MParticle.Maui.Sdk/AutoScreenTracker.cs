@@ -383,7 +383,7 @@ internal sealed class AutoScreenTracker
         }
     }
 
-    private bool ReportPage(Page page, string? shellRoute)
+    private bool ReportPage(Page page, string? shellRoute, bool retry = true)
     {
         var screenName = AutoScreenRouteResolver.ResolveScreenName(
             page,
@@ -404,6 +404,20 @@ internal sealed class AutoScreenTracker
 
         var reported = _reportRoute(screenName, routeKey, null, null);
         Volatile.Write(ref _lastRouteKey, reported ? routeKey : null);
+        if (!reported && retry)
+        {
+            // At launch the first page can appear before the native window exists. Try once more after it does.
+            page.Dispatcher?.Dispatch(() =>
+            {
+                if (!IsEnabled || !ReferenceEquals(ResolveCurrentVisiblePage(), page))
+                {
+                    return;
+                }
+
+                ReportPage(page, shellRoute, retry: false);
+            });
+        }
+
         return reported;
     }
 

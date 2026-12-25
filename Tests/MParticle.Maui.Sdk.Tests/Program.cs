@@ -18,6 +18,7 @@ internal static class Program
         TestBuildShellRoutePath();
         TestShellRouteNormalizationAndPiiMasking();
         TestUnwrapPageNodeWithModals();
+        TestResolveHost();
 
         Console.WriteLine($"Passed {_passed} unit test assertions.");
         return 0;
@@ -445,6 +446,83 @@ internal static class Program
             "Container cycle must return null");
     }
 
+    private static void TestResolveHost()
+    {
+        var fallbackCalls = 0;
+
+        var fromInvalidOp = AutoScreenRouteResolver.ResolveHost<TestHost>(
+            host: null,
+            () =>
+            {
+                fallbackCalls++;
+                throw new InvalidOperationException("sensitive-window-detail");
+            },
+            out var invalidOpError,
+            out var invalidOpHost);
+        AssertEqual<TestHost?>(null, fromInvalidOp, "Throwing provider must return null host");
+        AssertTrue(!invalidOpHost, "Throwing provider must not mark host type invalid");
+        AssertEqual(nameof(InvalidOperationException), invalidOpError, "Error must record only exception type name");
+        AssertEqual(1, fallbackCalls, "Provider must be called when host is null");
+
+        var fromNullRef = AutoScreenRouteResolver.ResolveHost<TestHost>(
+            host: null,
+            () => throw new NullReferenceException("no root view controller"),
+            out var nullRefError,
+            out var nullRefInvalidHost);
+        AssertEqual<TestHost?>(null, fromNullRef, "NullReferenceException from provider must return null host");
+        AssertTrue(!nullRefInvalidHost, "NullReferenceException must not mark host type invalid");
+        AssertEqual(nameof(NullReferenceException), nullRefError, "NullReferenceException type name must be recorded");
+
+        var fromNull = AutoScreenRouteResolver.ResolveHost<TestHost>(
+            host: null,
+            () => null,
+            out var nullError,
+            out var nullInvalidHost);
+        AssertEqual<TestHost?>(null, fromNull, "Null provider result must return null host");
+        AssertTrue(!nullInvalidHost, "Null provider result must not mark host type invalid");
+        AssertEqual<string?>(null, nullError, "Null provider result must not report an exception");
+
+        var resolvedHost = new TestHost();
+        var fromProvider = AutoScreenRouteResolver.ResolveHost<TestHost>(
+            host: null,
+            () => resolvedHost,
+            out var providerError,
+            out var providerInvalidHost);
+        AssertTrue(ReferenceEquals(resolvedHost, fromProvider), "Valid provider result must be returned");
+        AssertTrue(!providerInvalidHost, "Valid provider result must not mark host type invalid");
+        AssertEqual<string?>(null, providerError, "Valid provider result must not report an exception");
+
+        var explicitHost = new TestHost();
+        var providerInvoked = false;
+        var fromExplicit = AutoScreenRouteResolver.ResolveHost<TestHost>(
+            explicitHost,
+            () =>
+            {
+                providerInvoked = true;
+                return resolvedHost;
+            },
+            out var explicitError,
+            out var explicitInvalidHost);
+        AssertTrue(ReferenceEquals(explicitHost, fromExplicit), "Explicit valid host must be returned");
+        AssertTrue(!providerInvoked, "Provider must not be called when explicit valid host is supplied");
+        AssertTrue(!explicitInvalidHost, "Explicit valid host must not be marked invalid");
+        AssertEqual<string?>(null, explicitError, "Explicit valid host must not report an exception");
+
+        var wrongHost = AutoScreenRouteResolver.ResolveHost<TestHost>(
+            new object(),
+            () =>
+            {
+                providerInvoked = true;
+                return resolvedHost;
+            },
+            out var wrongError,
+            out var wrongInvalidHost);
+        AssertEqual<TestHost?>(null, wrongHost, "Unexpected host type must return null");
+        AssertTrue(wrongInvalidHost, "Unexpected host type must set invalidHost");
+        AssertEqual<string?>(null, wrongError, "Unexpected host type must not report an exception");
+        AssertTrue(!providerInvoked, "Provider must not be called when explicit host has wrong type");
+    }
+
     private static TestPageNode? UnwrapTestNode(TestPageNode? root)
     {
         return AutoScreenRouteResolver.UnwrapPageNode(
@@ -497,6 +575,10 @@ internal static class Program
     }
 
     private sealed class DerivedFromNoTrackPage : NoTrackPage
+    {
+    }
+
+    private sealed class TestHost
     {
     }
 

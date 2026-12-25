@@ -281,13 +281,23 @@ public class MParticleSDKImpl : MParticleSDK
             return true;
         }
 
-        if (host != null && host is not UIViewController)
+        var hostController = AutoScreenRouteResolver.ResolveHost<UIViewController>(
+            host,
+            static () => Platform.GetCurrentUIViewController(),
+            out var hostErrorType,
+            out var invalidHost);
+        if (invalidHost)
         {
             System.Diagnostics.Debug.WriteLine("[mParticle MAUI SDK] Ignoring ReportWrapperRoute: unexpected host type on iOS.");
             return false;
         }
 
-        var hostController = host as UIViewController ?? Platform.GetCurrentUIViewController();
+        if (hostErrorType != null)
+        {
+            System.Diagnostics.Debug.WriteLine($"[mParticle MAUI SDK] Ignoring ReportWrapperRoute: failed to resolve UIViewController ({hostErrorType}).");
+            return false;
+        }
+
         var mparticle = iOSBinding.MParticle.SharedInstance;
         if (hostController == null || mparticle == null || !mparticle.RespondsToSelector(ReportWrapperRouteSelector))
         {

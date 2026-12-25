@@ -275,6 +275,42 @@ internal sealed class AutoScreenRouteResolver
         return null;
     }
 
+    /// <summary>
+    /// Resolves a platform host from an explicit instance or fallback provider, returning
+    /// <c>null</c> with only the exception type name if the provider throws (for example before a
+    /// native window or root view controller exists during startup).
+    /// </summary>
+    public static T? ResolveHost<T>(
+        object? host,
+        Func<T?> getCurrentHost,
+        out string? errorType,
+        out bool invalidHost) where T : class
+    {
+        errorType = null;
+        invalidHost = false;
+
+        if (host != null)
+        {
+            if (host is T typedHost)
+            {
+                return typedHost;
+            }
+
+            invalidHost = true;
+            return null;
+        }
+
+        try
+        {
+            return getCurrentHost();
+        }
+        catch (Exception ex)
+        {
+            errorType = ex.GetType().Name;
+            return null;
+        }
+    }
+
     private static void AddCollapsedRoutes(List<string> segments, IReadOnlyList<string?>? routes)
     {
         if (routes == null)
