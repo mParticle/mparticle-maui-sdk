@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 
@@ -179,6 +180,35 @@ internal sealed class AutoScreenRouteResolver
         }
 
         return NormalizeShellRoute("/" + string.Join('/', segments));
+    }
+
+    /// <summary>
+    /// How many pages a relative navigation such as <c>../step2</c> replaces. Each <c>..</c> closes an open
+    /// modal first, and Shell keeps a page that the target names again. 0 when no new page comes.
+    /// </summary>
+    public static int CountReplacedPages(IReadOnlyList<string?>? routes, int openModals, string? target)
+    {
+        var segments = StripQueryAndFragment(target)?.Split('/', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
+        var pops = segments.TakeWhile(segment => segment == "..").Count();
+        var pushed = string.Concat(segments.Skip(pops).Select(segment => segment + "/"));
+        pops -= openModals;
+        if (routes == null || pops <= 0 || pops > routes.Count)
+        {
+            return 0;
+        }
+
+        foreach (var route in routes.Skip(routes.Count - pops))
+        {
+            if (!pushed.StartsWith(route + "/", StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            pushed = pushed.Substring(route!.Length + 1);
+            pops--;
+        }
+
+        return pushed.Length > 0 ? pops : 0;
     }
 
     public static string? StripQueryAndFragment(string? rawRoute)

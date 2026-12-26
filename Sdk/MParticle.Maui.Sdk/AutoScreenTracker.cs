@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
@@ -26,6 +27,7 @@ internal sealed class AutoScreenTracker
     private int _attachRetryAttempt;
     private bool _deferredAttachLogged;
     private string? _lastRouteKey;
+    private IReadOnlyList<Page> _replacedPages = Array.Empty<Page>();
     private bool _disposed;
 
     public AutoScreenTracker(
@@ -101,6 +103,7 @@ internal sealed class AutoScreenTracker
 
                 if (shell != null)
                 {
+                    shell.Navigating -= OnShellNavigating;
                     shell.Navigated -= OnShellNavigated;
                 }
             }
@@ -309,11 +312,13 @@ internal sealed class AutoScreenTracker
 
         if (previousShell != null)
         {
+            previousShell.Navigating -= OnShellNavigating;
             previousShell.Navigated -= OnShellNavigated;
         }
 
         if (attachShell && shell != null)
         {
+            shell.Navigating += OnShellNavigating;
             shell.Navigated += OnShellNavigated;
         }
     }
@@ -345,8 +350,19 @@ internal sealed class AutoScreenTracker
         ReportPageWithLiveShellRoute(page, GetAttachedShell());
     }
 
+    private void OnShellNavigating(object? sender, ShellNavigatingEventArgs e)
+    {
+        var navigation = (sender as Shell)?.Navigation;
+        var pages = navigation?.NavigationStack ?? Array.Empty<Page>();
+        _replacedPages = pages.TakeLast(AutoScreenRouteResolver.CountReplacedPages(
+            ExtractRouteList(pages, startIndex: 1, stopAtPage: null),
+            navigation?.ModalStack?.Count ?? 0,
+            e.Target?.Location?.OriginalString)).ToList();
+    }
+
     private void OnShellNavigated(object? sender, ShellNavigatedEventArgs e)
     {
+        _replacedPages = Array.Empty<Page>();
         if (!IsEnabled)
         {
             return;
@@ -425,7 +441,7 @@ internal sealed class AutoScreenTracker
     /// Builds the route path from the live Shell hierarchy (item, section, content, stack, and
     /// modal routes), mirroring MAUI's <c>ShellNavigationManager.GetNavigationState</c>.
     /// </summary>
-    private static string? BuildShellRouteForPage(Page page, Shell shell)
+    private string? BuildShellRouteForPage(Page page, Shell shell)
     {
         var modalStack = shell.Navigation?.ModalStack;
         var modalIndex = FindContainingModalIndex(page, modalStack);
@@ -480,10 +496,14 @@ internal sealed class AutoScreenTracker
 
         var owningItem = owningSection.Parent as ShellItem;
         var owningContent = owningSection.CurrentItem;
-        var routes = ExtractRouteList(
-            owningSection.Navigation?.NavigationStack,
-            startIndex: 1,
-            stopAtPage: foundInStack ? page : null);
+        var pages = owningSection.Navigation?.NavigationStack;
+        if (foundInStack && !_replacedPages.Contains(page))
+        {
+            // The pages that the new page replaces can still be in the stack.
+            pages = pages?.Except(_replacedPages).ToList();
+        }
+
+        var routes = ExtractRouteList(pages, startIndex: 1, stopAtPage: foundInStack ? page : null);
 
         if (!foundInStack)
         {

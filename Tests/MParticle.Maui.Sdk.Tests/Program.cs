@@ -8,6 +8,7 @@ internal static class Program
 
     public static int Main()
     {
+        TestCountReplacedPages();
         TestRouteKeyPerPageInstance();
         TestShellVsNavigationPageRouteKeys();
         TestNamingPrecedence();
@@ -22,6 +23,33 @@ internal static class Program
 
         Console.WriteLine($"Passed {_passed} unit test assertions.");
         return 0;
+    }
+
+    private static void TestCountReplacedPages()
+    {
+        void Check(int expected, string? target, int openModals, params string?[] routes) => AssertEqual(
+            expected, AutoScreenRouteResolver.CountReplacedPages(routes, openModals, target), $"{target} from {string.Join('/', routes)}, {openModals} modals");
+
+        Check(1, "../step2", 0, "step1");
+        Check(1, "../step2?id=1#top", 0, "step1");
+        Check(2, "../../step2", 0, "step1", "sub");
+        Check(1, "../step1/leaf", 0, "step1", "sub");
+        // Each .. closes an open modal first.
+        Check(0, "../step2", 1, "step1");
+        Check(1, "../../step2", 1, "step1");
+        // Shell keeps a page that the target names again.
+        Check(0, "../sub/leaf", 0, "step1", "sub");
+        Check(1, "../../sub/leaf", 0, "step1", "sub", "product");
+        Check(0, "../../details", 0, "home", "list", "details", "edit");
+        Check(1, "../../cart/items/leaf", 0, "cart/items", "product");
+        Check(0, "../../cart/items", 0, "home", "list", "cart/items", "product");
+        // No new page, or nothing to replace.
+        Check(0, "..", 0, "step1");
+        Check(0, "..?id=1", 0, "step1");
+        Check(0, "step2", 0, "step1");
+        Check(0, "../../step2", 0, "step1");
+        Check(0, null, 0, "step1");
+        AssertEqual(0, AutoScreenRouteResolver.CountReplacedPages(null, 0, "../step2"), "No pages");
     }
 
     private static void TestRouteKeyPerPageInstance()
