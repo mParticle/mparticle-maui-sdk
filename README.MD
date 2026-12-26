@@ -16,33 +16,42 @@ The mParticle.MAUI package contains a class file `MParticle.cs`, which exposes t
 
 ### Initialization
 
-The SDK must be initialized with your mParticle workspace key and secret prior to use. This call should be placed in your MAUI application initialization, *as early as possible*:
+The SDK must be initialized with your mParticle workspace key and secret prior to use. Initializing in `MauiProgram.CreateMauiApp()` is recommended so the SDK starts before pages load. On iOS, if `Application.Current` does not yet exist at initialization time, `AutoScreenTracker` defers attaching until it is available (retrying up to 30 attempts, about 27 seconds); if `Application.Current` already exists in the `App` constructor before any page is created, it attaches immediately, and missing `UIViewController` lookups are caught safely instead of crashing.
+
+If your app uses the Rokt kit (`mParticle.Maui.Kits.Rokt`), call `RoktKit.Register()` before `MParticle.Instance.Initialize(options)` (required on iOS to register `MPKitRokt`; a no-op on Android). See [`Kits/rokt/README.MD`](Kits/rokt/README.MD) for `RoktEmbeddedViewHandler` registration.
 
 ```cs
 using mParticle.MAUI;
-namespace MyProject
+using Microsoft.Maui.Devices;
+
+namespace MyProject;
+
+public static class MParticleSetup
 {
-    public class Example
+    public static void Initialize()
     {
-        void Example ()
+        // Use the workspace API key and secret for each platform.
+        string apiKey = "";
+        string apiSecret = "";
+        if (DeviceInfo.Current.Platform == DevicePlatform.Android)
         {
-            //use the correct workspace API key and secret for iOS and Android
-            string apiKey = "";
-            string apiSecret = "";
-            #if __ANDROID__
-                apiKey = "REPLACE ME ANDROID KEY", ;
-                apiSecret = "REPLACE ME ANDROID SECRET"
-            #elif __IOS__
-                apiKey = "REPLACE ME IOS KEY", ;
-                apiSecret = "REPLACE ME IOS SECRET"         
-            #endif
-             
-            new MParticleSDK().Initialize(new MParticleOptions()
-            {
-                ApiKey = apiKey,
-                ApiSecret = apiSecret
-            });
+            apiKey = "REPLACE ME ANDROID KEY";
+            apiSecret = "REPLACE ME ANDROID SECRET";
         }
+        else if (DeviceInfo.Current.Platform == DevicePlatform.iOS)
+        {
+            apiKey = "REPLACE ME IOS KEY";
+            apiSecret = "REPLACE ME IOS SECRET";
+        }
+
+        // Required before Initialize when using mParticle.Maui.Kits.Rokt:
+        // RoktKit.Register();
+
+        MParticle.Instance.Initialize(new MParticleOptions
+        {
+            ApiKey = apiKey,
+            ApiSecret = apiSecret
+        });
     }
 }
 ```
@@ -100,10 +109,9 @@ MParticle.Instance.LogCommerceEvent(eCommEvent);
 #### Screen events
 
 ```cs
-MParticle.Instance.LogScreenEvent
-(
-    "Test screen", 
-    new Dictionary<string, string>{{ "Test key 1", "Test value 1" }}
+MParticle.Instance.LogScreen(
+    "Test screen",
+    new Dictionary<string, string> { { "Test key 1", "Test value 1" } }
 );
 ```
 
