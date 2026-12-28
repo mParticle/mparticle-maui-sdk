@@ -85,7 +85,14 @@ namespace mParticle.MAUI.iOS.Utils
                     task.Failure = new IdentityHttpResponseWrapper(new Foundation.NSError(new Foundation.NSString("NoUserError"), 0));
                 }
             };
-            iOSBinding.MParticle.SharedInstance.Identity.Identify(Utils.ConvertToMpIdentityRequest(request), callback);
+            if (request == null)
+            {
+                iOSBinding.MParticle.SharedInstance.Identity.Identify(callback);
+            }
+            else
+            {
+                iOSBinding.MParticle.SharedInstance.Identity.Identify(Utils.ConvertToMpIdentityRequest(request), callback);
+            }
             return task;
         }
 
@@ -106,7 +113,14 @@ namespace mParticle.MAUI.iOS.Utils
                     };
                 }
             };
-            _identityApi.Login(Utils.ConvertToMpIdentityRequest(request), callback);
+            if (request == null)
+            {
+                _identityApi.Login(callback);
+            }
+            else
+            {
+                _identityApi.Login(Utils.ConvertToMpIdentityRequest(request), callback);
+            }
             return task;
         }
 
@@ -127,7 +141,14 @@ namespace mParticle.MAUI.iOS.Utils
                     };
                 }
             };
-            _identityApi.Logout(Utils.ConvertToMpIdentityRequest(request), callback);
+            if (request == null)
+            {
+                _identityApi.Logout(callback);
+            }
+            else
+            {
+                _identityApi.Logout(Utils.ConvertToMpIdentityRequest(request), callback);
+            }
             return task;
         }
 

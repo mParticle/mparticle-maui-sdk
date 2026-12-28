@@ -475,7 +475,7 @@ namespace mParticle.MAUI.iOSBinding {
         void Identify(MPIdentityApiRequest request, MPIdentityApiResultCallback callback);
 
         // - (void) identifyWithCompletion:(nullable MPIdentityApiResultCallback) completion;
-        [Export("identify:")]
+        [Export("identifyWithCompletion:")]
         void Identify(MPIdentityApiResultCallback callback);
 
 
@@ -485,7 +485,7 @@ namespace mParticle.MAUI.iOSBinding {
 
 
         // - (void) loginWithCompletion:(nullable MPIdentityApiResultCallback) completion;
-        [Export("login:")]
+        [Export("loginWithCompletion:")]
         void Login(MPIdentityApiResultCallback callback);
 
         // - (void) logout:(MPIdentityApiRequest*) logoutRequest completion:(nullable MPIdentityApiResultCallback) completion;
@@ -493,7 +493,7 @@ namespace mParticle.MAUI.iOSBinding {
         void Logout(MPIdentityApiRequest request, MPIdentityApiResultCallback callback);
 
         // - (void) logoutWithCompletion:(nullable MPIdentityApiResultCallback) completion;
-        [Export("logout:")]
+        [Export("logoutWithCompletion:")]
         void Logout(MPIdentityApiResultCallback callback);
 
         // - (void) modify:(MPIdentityApiRequest*) modifyRequest completion:(nullable MPIdentityApiResultCallback) completion;
