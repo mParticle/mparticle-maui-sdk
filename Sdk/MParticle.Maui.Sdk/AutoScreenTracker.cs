@@ -352,12 +352,112 @@ internal sealed class AutoScreenTracker
 
     private void OnShellNavigating(object? sender, ShellNavigatingEventArgs e)
     {
-        var navigation = (sender as Shell)?.Navigation;
-        var pages = navigation?.NavigationStack ?? Array.Empty<Page>();
+        var shell = sender as Shell;
+        var navigation = shell?.Navigation;
+        var target = e.Target?.Location?.OriginalString;
+        var currentItem = shell?.CurrentItem;
+        var currentSection = currentItem?.CurrentItem;
+        var currentContent = currentSection?.CurrentItem;
+        IReadOnlyList<Page> pages = navigation?.NavigationStack ?? Array.Empty<Page>();
+        IReadOnlyList<string?> shellRoutes = new string?[] { currentItem?.Route, currentSection?.Route, currentContent?.Route };
+
+        if (shell != null &&
+            !string.IsNullOrEmpty(target) &&
+            AutoScreenRouteResolver.StripQueryAndFragment(target)?.StartsWith("//", StringComparison.Ordinal) == true)
+        {
+            var (matchedSection, matchedRoutes) = ResolveTargetShellSection(shell, target);
+            if (matchedSection != null && matchedRoutes != null)
+            {
+                shellRoutes = matchedRoutes;
+                if (!ReferenceEquals(matchedSection, currentSection))
+                {
+                    pages = matchedSection.Navigation?.NavigationStack ?? Array.Empty<Page>();
+                }
+            }
+        }
+
         _replacedPages = pages.TakeLast(AutoScreenRouteResolver.CountReplacedPages(
             ExtractRouteList(pages, startIndex: 1, stopAtPage: null),
             navigation?.ModalStack?.Count ?? 0,
-            e.Target?.Location?.OriginalString)).ToList();
+            target,
+            shellRoutes)).ToList();
+    }
+
+    private static (ShellSection? Section, IReadOnlyList<string?>? ShellRoutes) ResolveTargetShellSection(
+        Shell shell,
+        string target)
+    {
+        var currentItem = shell.CurrentItem;
+        var currentSection = currentItem?.CurrentItem;
+        var sections = new List<ShellSection>();
+        var candidates = new List<IReadOnlyList<string?>?>();
+
+        void AddContentCandidates(ShellItem? item, ShellSection? section)
+        {
+            if (section == null)
+            {
+                return;
+            }
+
+            var preferredContent = section.CurrentItem;
+            if (preferredContent != null)
+            {
+                sections.Add(section);
+                candidates.Add(new string?[] { item?.Route, section.Route, preferredContent.Route });
+            }
+
+            var contents = section.Items;
+            if (contents != null)
+            {
+                for (var k = 0; k < contents.Count; k++)
+                {
+                    var content = contents[k];
+                    if (content == null || ReferenceEquals(content, preferredContent))
+                    {
+                        continue;
+                    }
+
+                    sections.Add(section);
+                    candidates.Add(new string?[] { item?.Route, section.Route, content.Route });
+                }
+            }
+
+            if (preferredContent == null && (contents == null || contents.Count == 0))
+            {
+                sections.Add(section);
+                candidates.Add(new string?[] { item?.Route, section.Route, null });
+            }
+        }
+
+        AddContentCandidates(currentItem, currentSection);
+
+        if (shell.Items != null)
+        {
+            for (var i = 0; i < shell.Items.Count; i++)
+            {
+                var item = shell.Items[i];
+                if (item?.Items == null)
+                {
+                    continue;
+                }
+
+                for (var j = 0; j < item.Items.Count; j++)
+                {
+                    var section = item.Items[j];
+                    if (section == null || ReferenceEquals(section, currentSection))
+                    {
+                        continue;
+                    }
+
+                    AddContentCandidates(item, section);
+                }
+            }
+        }
+
+        var matchIndex = AutoScreenRouteResolver.FindBestMatchingShellPrefixIndex(candidates, target);
+        return matchIndex >= 0
+            ? (sections[matchIndex], candidates[matchIndex])
+            : (null, null);
     }
 
     private void OnShellNavigated(object? sender, ShellNavigatedEventArgs e)

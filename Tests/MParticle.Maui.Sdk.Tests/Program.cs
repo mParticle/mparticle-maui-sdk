@@ -50,6 +50,70 @@ internal static class Program
         Check(0, "../../step2", 0, "step1");
         Check(0, null, 0, "step1");
         AssertEqual(0, AutoScreenRouteResolver.CountReplacedPages(null, 0, "../step2"), "No pages");
+
+        // Absolute Shell routes (// and ///).
+        void CheckShell(int expected, string? target, int openModals, string?[] shellRoutes, params string?[] routes) => AssertEqual(
+            expected,
+            AutoScreenRouteResolver.CountReplacedPages(routes, openModals, target, shellRoutes),
+            $"{target} from {string.Join('/', routes)} (shell {string.Join('/', shellRoutes)}), {openModals} modals");
+
+        var moviesShell = new string?[] { "main", "IMPL_movies", "movies" };
+        Check(1, "//main/movies/confirm", 0, "details");
+        Check(2, "//main/movies/confirm", 0, "details", "seats");
+        Check(1, "//step1/leaf", 0, "step1", "sub");
+        Check(0, "//step1/sub", 0, "step1", "sub");
+        Check(2, "///main/movies/confirm", 0, "details", "seats");
+        Check(2, "//main/movies/confirm?id=1#top", 0, "details", "seats");
+        Check(2, "//main//movies/confirm/", 0, "details", "seats");
+        Check(2, "//main/movies/confirm", 1, "details", "seats");
+        Check(0, "//", 0, "details");
+        Check(0, "///", 0, "details");
+        Check(0, "//?id=1", 0, "details");
+        Check(0, "/movies/confirm", 0, "details");
+        AssertEqual(0, AutoScreenRouteResolver.CountReplacedPages(null, 0, "//main/movies/confirm"), "No pages for //");
+        AssertEqual(0, AutoScreenRouteResolver.CountReplacedPages(Array.Empty<string?>(), 0, "//main/movies/confirm"), "Empty pages for //");
+
+        CheckShell(2, "//main/movies/confirm", 0, moviesShell, "details", "seats");
+        CheckShell(1, "//main/movies/details/confirm", 0, moviesShell, "details", "seats");
+        CheckShell(1, "//movies/details/confirm", 0, moviesShell, "details", "seats");
+        CheckShell(1, "//main/movies/details/confirm", 0, moviesShell, "movies/details", "seats");
+        CheckShell(2, "//main/movies/other/details/confirm", 0, moviesShell, "details", "seats");
+        CheckShell(0, "//main/movies/details", 0, moviesShell, "details", "seats");
+        CheckShell(0, "//main/movies", 0, moviesShell, "details", "seats");
+
+        // Sibling top-tab ShellContent and cross-section target resolution.
+        var shellCandidates = new IReadOnlyList<string?>?[]
+        {
+            new string?[] { "main", "movies", "nowplaying" },
+            new string?[] { "main", "movies", "upcoming" },
+            new string?[] { "main", "theaters", "nearby" },
+        };
+
+        void CheckBestShell(int expectedIndex, int expectedReplaced, string? target, params string?[] routes)
+        {
+            var index = AutoScreenRouteResolver.FindBestMatchingShellPrefixIndex(shellCandidates, target);
+            AssertEqual(expectedIndex, index, $"Best shell candidate for {target}");
+            var selected = index >= 0 ? shellCandidates[index] : shellCandidates[0];
+            AssertEqual(
+                expectedReplaced,
+                AutoScreenRouteResolver.CountReplacedPages(routes, 0, target, selected),
+                $"Replaced pages for {target} with candidate {index}");
+        }
+
+        CheckBestShell(1, 0, "//main/movies/upcoming/details/seats/confirm", "details", "seats");
+        CheckBestShell(1, 1, "//main/movies/upcoming/details/confirm", "details", "seats");
+        CheckBestShell(1, 2, "//main/movies/upcoming/confirm", "details", "seats");
+        CheckBestShell(1, 0, "///main/movies/upcoming/details/seats/confirm?id=1#top", "details", "seats");
+        CheckBestShell(1, 0, "//upcoming/details/seats/confirm", "details", "seats");
+        CheckBestShell(1, 2, "//main/movies/upcoming/nowplaying/confirm", "details", "seats");
+        CheckBestShell(0, 2, "//main/movies/other/details/confirm", "details", "seats");
+        CheckBestShell(2, 2, "//main/theaters/confirm", "details", "seats");
+        CheckBestShell(2, 1, "//main/theaters/info/confirm", "info", "map");
+        CheckBestShell(-1, 2, "//unknown/confirm", "details", "seats");
+        CheckBestShell(-1, 0, "//", "details", "seats");
+        CheckBestShell(-1, 0, "//?id=1", "details", "seats");
+        CheckBestShell(-1, 1, "../confirm", "details");
+        CheckBestShell(-1, 0, null, "details");
     }
 
     private static void TestRouteKeyPerPageInstance()

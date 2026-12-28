@@ -183,16 +183,75 @@ internal sealed class AutoScreenRouteResolver
     }
 
     /// <summary>
-    /// How many pages a relative navigation such as <c>../step2</c> replaces. Each <c>..</c> closes an open
-    /// modal first, and Shell keeps a page that the target names again. 0 when no new page comes.
+    /// How many pages a relative navigation such as <c>../step2</c> or an absolute Shell navigation
+    /// such as <c>//main/movies/confirm</c> replaces. For relative targets, each <c>..</c> closes an open
+    /// modal first. Shell keeps a page that the target names again. 0 when no new page comes.
     /// </summary>
-    public static int CountReplacedPages(IReadOnlyList<string?>? routes, int openModals, string? target)
+    public static int CountReplacedPages(
+        IReadOnlyList<string?>? routes,
+        int openModals,
+        string? target,
+        IReadOnlyList<string?>? shellRoutes = null)
     {
-        var segments = StripQueryAndFragment(target)?.Split('/', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
+        var stripped = StripQueryAndFragment(target);
+        var segments = stripped?.Split('/', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
+        if (routes == null || routes.Count == 0 || segments.Length == 0)
+        {
+            return 0;
+        }
+
+        if (stripped!.StartsWith("//", StringComparison.Ordinal))
+        {
+            var skip = CountMatchingShellPrefix(shellRoutes, segments);
+            var matchedPrefix = new List<string>(skip);
+            for (var i = 0; i < skip; i++)
+            {
+                matchedPrefix.Add(segments[i]);
+            }
+
+            var kept = skip;
+            var replaced = routes.Count;
+            foreach (var route in routes)
+            {
+                var routeSegments = SplitExplicitRoute(route);
+                if (routeSegments == null)
+                {
+                    break;
+                }
+
+                var start = 0;
+                if (!StartsWithSegments(segments, kept, routeSegments, 0))
+                {
+                    var overlap = FindLongestOverlap(matchedPrefix, routeSegments);
+                    if (overlap >= routeSegments.Length)
+                    {
+                        overlap = routeSegments.Length - 1;
+                    }
+
+                    if (overlap <= 0 || !StartsWithSegments(segments, kept, routeSegments, overlap))
+                    {
+                        break;
+                    }
+
+                    start = overlap;
+                }
+
+                for (var i = start; i < routeSegments.Length; i++)
+                {
+                    matchedPrefix.Add(routeSegments[i]);
+                    kept++;
+                }
+
+                replaced--;
+            }
+
+            return kept < segments.Length ? replaced : 0;
+        }
+
         var pops = segments.TakeWhile(segment => segment == "..").Count();
         var pushed = string.Concat(segments.Skip(pops).Select(segment => segment + "/"));
         pops -= openModals;
-        if (routes == null || pops <= 0 || pops > routes.Count)
+        if (pops <= 0 || pops > routes.Count)
         {
             return 0;
         }
@@ -209,6 +268,106 @@ internal sealed class AutoScreenRouteResolver
         }
 
         return pushed.Length > 0 ? pops : 0;
+    }
+
+    /// <summary>
+    /// Selects the Shell hierarchy candidate (<c>item</c>, <c>section</c>, <c>content</c>) that
+    /// matches the longest leading prefix of an absolute <paramref name="target"/> route. On ties,
+    /// the first candidate with the highest non-zero score wins. Returns -1 for relative routes
+    /// or when no candidate matches.
+    /// </summary>
+    public static int FindBestMatchingShellPrefixIndex(
+        IReadOnlyList<IReadOnlyList<string?>?>? candidates,
+        string? target)
+    {
+        if (candidates == null || candidates.Count == 0)
+        {
+            return -1;
+        }
+
+        var stripped = StripQueryAndFragment(target);
+        if (stripped == null || !stripped.StartsWith("//", StringComparison.Ordinal))
+        {
+            return -1;
+        }
+
+        var segments = stripped.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 0)
+        {
+            return -1;
+        }
+
+        var bestIndex = -1;
+        var bestScore = 0;
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            var score = CountMatchingShellPrefix(candidates[i], segments);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestIndex = i;
+            }
+        }
+
+        return bestIndex;
+    }
+
+    private static int CountMatchingShellPrefix(IReadOnlyList<string?>? shellRoutes, string[] segments)
+    {
+        if (shellRoutes == null)
+        {
+            return 0;
+        }
+
+        var prefix = new List<string>();
+        for (var i = 0; i < shellRoutes.Count; i++)
+        {
+            AddExplicitRoute(prefix, shellRoutes[i]);
+        }
+
+        var matched = 0;
+        var prefixIndex = 0;
+        while (matched < segments.Length && prefixIndex < prefix.Count)
+        {
+            var found = -1;
+            for (var i = prefixIndex; i < prefix.Count; i++)
+            {
+                if (string.Equals(prefix[i], segments[matched], StringComparison.Ordinal))
+                {
+                    found = i;
+                    break;
+                }
+            }
+
+            if (found < 0)
+            {
+                break;
+            }
+
+            prefixIndex = found + 1;
+            matched++;
+        }
+
+        return matched;
+    }
+
+    private static bool StartsWithSegments(string[] haystack, int offset, string[] needle, int needleOffset)
+    {
+        var count = needle.Length - needleOffset;
+        if (offset + count > haystack.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            if (!string.Equals(haystack[offset + i], needle[needleOffset + i], StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public static string? StripQueryAndFragment(string? rawRoute)
