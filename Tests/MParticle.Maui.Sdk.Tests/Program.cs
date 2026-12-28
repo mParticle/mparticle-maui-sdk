@@ -1,5 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using mParticle.MAUI;
 
 internal static class Program
@@ -21,6 +25,7 @@ internal static class Program
         TestUnwrapPageNodeWithModals();
         TestResolveHost();
         TestSelectIosHostController();
+        TestCoreSdkReferenceCasing();
 
         Console.WriteLine($"Passed {_passed} unit test assertions.");
         return 0;
@@ -734,6 +739,100 @@ internal static class Program
             vc => ReferenceEquals(vc, closingModalHost));
         AssertTrue(ReferenceEquals(closingModalHost, modalPage), "Modal page must keep current controller");
         AssertTrue(!rootLookupCalled, "Modal page must not look up window root controller");
+    }
+
+    private static void TestCoreSdkReferenceCasing()
+    {
+        const string coreRelativePath = "Sdk/MParticle.Maui.Sdk/MParticle.Maui.Sdk.csproj";
+        const string expectedKitReference = "../../../../" + coreRelativePath;
+
+        var repoRoot = FindRepositoryRoot(coreRelativePath);
+        AssertTrue(repoRoot != null, $"Could not locate repository root containing {coreRelativePath}");
+
+        var coreProjectPath = Path.Combine(repoRoot!, coreRelativePath.Replace('/', Path.DirectorySeparatorChar));
+        AssertTrue(HasExactPathCasing(repoRoot!, coreRelativePath), $"Core SDK path must match exact casing on disk: {coreRelativePath}");
+
+        var coreDoc = XDocument.Load(coreProjectPath);
+        var explicitAssemblyName = coreDoc.Descendants()
+            .FirstOrDefault(e => e.Name.LocalName == "AssemblyName")?.Value.Trim();
+        var expectedCoreAssemblyName = string.IsNullOrEmpty(explicitAssemblyName)
+            ? Path.GetFileNameWithoutExtension(coreProjectPath)
+            : explicitAssemblyName;
+
+        var kitProjectPath = Path.Combine(repoRoot!, "Kits", "rokt", "Sdk", "MParticle.Maui.Rokt", "mParticle.Maui.Kits.Rokt.csproj");
+        var kitDoc = XDocument.Load(kitProjectPath);
+        var coreRefs = kitDoc.Descendants()
+            .Where(e => e.Name.LocalName == "ProjectReference")
+            .Select(e => e.Attribute("Include")?.Value?.Replace('\\', '/') ?? string.Empty)
+            .Where(include =>
+                string.Equals(include, expectedKitReference, StringComparison.OrdinalIgnoreCase) ||
+                include.EndsWith("/" + coreRelativePath, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        AssertTrue(coreRefs.Count > 0, "Rokt kit project must reference the core SDK project");
+        foreach (var include in coreRefs)
+        {
+            AssertEqual(expectedKitReference, include, "Rokt kit ProjectReference must match core SDK directory and file casing");
+        }
+
+        var xamlFiles = new[]
+        {
+            "Kits/rokt/SampleApp/MainPage.xaml",
+            "Kits/rokt/VerifyApp/MainPage.xaml",
+        };
+        var assemblyAttrRegex = new Regex(@"assembly=([^\s""'<>]+)", RegexOptions.CultureInvariant);
+
+        foreach (var xamlRelativePath in xamlFiles)
+        {
+            var xamlPath = Path.Combine(repoRoot!, xamlRelativePath.Replace('/', Path.DirectorySeparatorChar));
+            var content = File.ReadAllText(xamlPath);
+            var matches = assemblyAttrRegex.Matches(content)
+                .Select(m => m.Groups[1].Value)
+                .Where(name => string.Equals(name, expectedCoreAssemblyName, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            AssertTrue(matches.Count > 0, $"{xamlRelativePath} must reference core SDK assembly {expectedCoreAssemblyName}");
+            foreach (var assemblyName in matches)
+            {
+                AssertEqual(expectedCoreAssemblyName, assemblyName, $"{xamlRelativePath} must match core SDK assembly casing");
+            }
+        }
+    }
+
+    private static string? FindRepositoryRoot(string markerRelativePath)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var marker = markerRelativePath.Replace('/', Path.DirectorySeparatorChar);
+        while (dir != null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, marker)))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        return null;
+    }
+
+    private static bool HasExactPathCasing(string root, string relativePath)
+    {
+        var current = root;
+        foreach (var segment in relativePath.Split('/'))
+        {
+            var match = Directory.EnumerateFileSystemEntries(current, segment)
+                .Select(Path.GetFileName)
+                .FirstOrDefault(name => string.Equals(name, segment, StringComparison.Ordinal));
+            if (match == null)
+            {
+                return false;
+            }
+
+            current = Path.Combine(current, match);
+        }
+
+        return true;
     }
 
     private static TestPageNode? UnwrapTestNode(TestPageNode? root)

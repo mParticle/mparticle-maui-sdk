@@ -40,7 +40,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="../../../../Sdk/mParticle.Maui.Sdk/mParticle.Maui.Sdk.csproj" />
+        <ProjectReference Include="../../../../Sdk/MParticle.Maui.Sdk/MParticle.Maui.Sdk.csproj" />
     </ItemGroup>
 
     <ItemGroup Condition="$(TargetFramework.Contains('ios'))">
