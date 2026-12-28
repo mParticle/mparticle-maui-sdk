@@ -19,7 +19,11 @@ internal sealed class AutoScreenTracker
     private readonly object _lifecycleLock = new();
     private readonly AutoScreenRouteResolver _resolver = new();
     private readonly AutoScreenTrackingOptions _options;
+#if __IOS__
+    private readonly Func<string, string, Dictionary<string, string>?, object?, bool, object?, bool> _reportRoute;
+#else
     private readonly Func<string, string, Dictionary<string, string>?, object?, bool> _reportRoute;
+#endif
 
     private Application? _attachedApp;
     private Shell? _attachedShell;
@@ -32,7 +36,11 @@ internal sealed class AutoScreenTracker
 
     public AutoScreenTracker(
         AutoScreenTrackingOptions? options,
+#if __IOS__
+        Func<string, string, Dictionary<string, string>?, object?, bool, object?, bool> reportRoute)
+#else
         Func<string, string, Dictionary<string, string>?, object?, bool> reportRoute)
+#endif
     {
         _options = options ?? new AutoScreenTrackingOptions();
         _reportRoute = reportRoute;
@@ -483,12 +491,13 @@ internal sealed class AutoScreenTracker
     private void ReportPageWithLiveShellRoute(Page page, Shell? shell)
     {
         string? shellRoute = null;
-        if (shell != null && (IsHostedInShell(page, shell) || IsInModalStack(page, shell)))
+        var isInShellModal = shell != null && IsInModalStack(page, shell);
+        if (shell != null && (IsHostedInShell(page, shell) || isInShellModal))
         {
             shellRoute = BuildShellRouteForPage(page, shell);
         }
 
-        ReportPage(page, shellRoute);
+        ReportPage(page, shellRoute, shell, isInShellModal);
     }
 
     private Shell? GetAttachedShell()
@@ -499,7 +508,7 @@ internal sealed class AutoScreenTracker
         }
     }
 
-    private bool ReportPage(Page page, string? shellRoute, bool retry = true)
+    private bool ReportPage(Page page, string? shellRoute, Shell? shell, bool isInShellModal, bool retry = true)
     {
         var screenName = AutoScreenRouteResolver.ResolveScreenName(
             page,
@@ -518,7 +527,17 @@ internal sealed class AutoScreenTracker
             return false;
         }
 
+#if __IOS__
+        var reported = _reportRoute(
+            screenName,
+            routeKey,
+            null,
+            null,
+            isInShellModal || IsWindowModalPage(page, shell),
+            page.Window?.Handler?.PlatformView);
+#else
         var reported = _reportRoute(screenName, routeKey, null, null);
+#endif
         Volatile.Write(ref _lastRouteKey, reported ? routeKey : null);
         if (!reported && retry)
         {
@@ -530,7 +549,7 @@ internal sealed class AutoScreenTracker
                     return;
                 }
 
-                ReportPage(page, shellRoute, retry: false);
+                ReportPage(page, shellRoute, shell, shell != null && IsInModalStack(page, shell), retry: false);
             });
         }
 
@@ -817,7 +836,17 @@ internal sealed class AutoScreenTracker
         return -1;
     }
 
-    private static Page? ResolveCurrentVisiblePage()
+#if __IOS__
+    private static bool IsWindowModalPage(Page page, Shell? shell)
+    {
+        var root = page.Window?.Page ?? GetApplicationRootPage();
+        return root != null &&
+            !ReferenceEquals(root, shell) &&
+            FindContainingModalIndex(page, root.Navigation?.ModalStack) >= 0;
+    }
+#endif
+
+    private static Page? GetApplicationRootPage()
     {
         var app = Application.Current;
         if (app == null)
@@ -833,7 +862,12 @@ internal sealed class AutoScreenTracker
             #pragma warning restore CS0618
         }
 
-        return UnwrapPage(root);
+        return root;
+    }
+
+    private static Page? ResolveCurrentVisiblePage()
+    {
+        return UnwrapPage(GetApplicationRootPage());
     }
 
     private static Page? UnwrapPage(Page? page)

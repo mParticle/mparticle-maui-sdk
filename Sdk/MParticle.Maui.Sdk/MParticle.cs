@@ -246,7 +246,10 @@ public class MParticleSDKImpl : MParticleSDK
             return;
         }
 
-        _autoScreenTracker = new AutoScreenTracker(effectiveOptions, TryReportWrapperRoute);
+        _autoScreenTracker = new AutoScreenTracker(
+            effectiveOptions,
+            (screenName, routeKey, attributes, host, isModal, window) =>
+                TryReportWrapperRoute(screenName, routeKey, attributes, host, preferRootController: !isModal, reportingWindow: window));
         _autoScreenTracker.Attach();
     }
 
@@ -271,19 +274,30 @@ public class MParticleSDKImpl : MParticleSDK
         TryReportWrapperRoute(screenName, routeKey, attributes, host);
     }
 
-    private bool TryReportWrapperRoute(string? screenName, string? routeKey, Dictionary<string, string>? attributes = null, object? host = null)
+    private bool TryReportWrapperRoute(
+        string? screenName,
+        string? routeKey,
+        Dictionary<string, string>? attributes = null,
+        object? host = null,
+        bool preferRootController = false,
+        object? reportingWindow = null)
     {
         if (!MainThread.IsMainThread)
         {
             // Ordering is only guaranteed for main-thread callers.
             var attributesCopy = attributes != null ? new Dictionary<string, string>(attributes) : null;
-            MainThread.BeginInvokeOnMainThread(() => ReportWrapperRoute(screenName, routeKey, attributesCopy, host));
+            MainThread.BeginInvokeOnMainThread(() =>
+                TryReportWrapperRoute(screenName, routeKey, attributesCopy, host, preferRootController, reportingWindow));
             return true;
         }
 
         var hostController = AutoScreenRouteResolver.ResolveHost<UIViewController>(
             host,
-            static () => Platform.GetCurrentUIViewController(),
+            () => WrapperHostSelector.SelectIosHostController(
+                preferRootController,
+                static () => Platform.GetCurrentUIViewController(),
+                current => GetWindowRootViewController(current, reportingWindow),
+                static vc => vc.PresentingViewController != null),
             out var hostErrorType,
             out var invalidHost);
         if (invalidHost)
@@ -308,6 +322,16 @@ public class MParticleSDKImpl : MParticleSDK
         var nativeAttributes = attributes is { Count: > 0 } ? ConvertToNSDictionary<NSString, NSObject>(attributes) : null;
         mparticle.ReportWrapperRouteInternal(screenName, routeKey, nativeAttributes, hostController);
         return true;
+    }
+
+    private static UIViewController? GetWindowRootViewController(UIViewController? current, object? reportingWindow)
+    {
+        return WrapperHostSelector.PickWindowRoot(
+            reportingWindow as UIWindow,
+            current?.ViewIfLoaded?.Window,
+            static window => !window.Hidden && window.WindowLevel == UIWindowLevel.Normal,
+            static window => window.RootViewController,
+            static (a, b) => ReferenceEquals(a.WindowScene, b.WindowScene));
     }
 
     public override void SetATTStatus(MPATTAuthorizationStatus status, long? attStatusTimestampMillis)

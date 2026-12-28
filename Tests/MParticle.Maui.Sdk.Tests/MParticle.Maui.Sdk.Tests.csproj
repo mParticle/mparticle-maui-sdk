@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\Sdk\MParticle.Maui.Sdk\AutoScreenRouteResolver.cs" Link="AutoScreenRouteResolver.cs" />
+    <Compile Include="..\..\Sdk\MParticle.Maui.Sdk\WrapperHostSelector.cs" Link="WrapperHostSelector.cs" />
   </ItemGroup>
 
 </Project>

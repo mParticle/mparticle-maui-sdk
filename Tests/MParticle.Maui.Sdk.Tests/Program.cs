@@ -20,6 +20,7 @@ internal static class Program
         TestShellRouteNormalizationAndPiiMasking();
         TestUnwrapPageNodeWithModals();
         TestResolveHost();
+        TestSelectIosHostController();
 
         Console.WriteLine($"Passed {_passed} unit test assertions.");
         return 0;
@@ -615,6 +616,126 @@ internal static class Program
         AssertTrue(!providerInvoked, "Provider must not be called when explicit host has wrong type");
     }
 
+    private static void TestSelectIosHostController()
+    {
+        var rootHost = new TestHost();
+        var otherSceneRootHost = new TestHost();
+        var sameSceneRootHost = new TestHost();
+        var closingModalHost = new TestHost();
+        var detachedModalHost = new TestHost();
+
+        var sceneA = new object();
+        var sceneB = new object();
+
+        var reportingWindow = new TestWindow { Scene = sceneA, IsNormalVisible = true, Root = rootHost };
+        var hiddenSceneAWindow = new TestWindow { Scene = sceneA, IsNormalVisible = false, Root = rootHost };
+        var sameSceneWindow = new TestWindow { Scene = sceneA, IsNormalVisible = true, Root = sameSceneRootHost };
+        var otherSceneWindow = new TestWindow { Scene = sceneB, IsNormalVisible = true, Root = otherSceneRootHost };
+
+        // Failing case (T5): closing a Shell modal reports the page below while current is still the modal.
+        var nonModalDuringClose = WrapperHostSelector.SelectIosHostController(
+            preferRootController: true,
+            () => closingModalHost,
+            vc => WrapperHostSelector.PickWindowRoot(
+                reportingWindow,
+                vc?.Window,
+                static w => w.IsNormalVisible,
+                static w => w.Root,
+                static (a, b) => ReferenceEquals(a.Scene, b.Scene)),
+            vc => ReferenceEquals(vc, closingModalHost));
+        AssertTrue(ReferenceEquals(rootHost, nonModalDuringClose), "Non-modal page must use reporting window root controller instead of closing modal");
+
+        // Non-null detached closing modal (no window) uses reporting window root and never returns modal.
+        var nonModalDetached = WrapperHostSelector.SelectIosHostController(
+            preferRootController: true,
+            () => detachedModalHost,
+            vc => WrapperHostSelector.PickWindowRoot(
+                reportingWindow,
+                vc?.Window,
+                static w => w.IsNormalVisible,
+                static w => w.Root,
+                static (a, b) => ReferenceEquals(a.Scene, b.Scene)),
+            vc => ReferenceEquals(vc, detachedModalHost));
+        AssertTrue(ReferenceEquals(rootHost, nonModalDetached), "Non-null detached closing modal must resolve root from reporting window");
+
+        // Hidden reporting window may fall back to a normal visible window in the SAME scene.
+        var sameSceneFallback = WrapperHostSelector.PickWindowRoot(
+            hiddenSceneAWindow,
+            sameSceneWindow,
+            static w => w.IsNormalVisible,
+            static w => w.Root,
+            static (a, b) => ReferenceEquals(a.Scene, b.Scene));
+        AssertTrue(ReferenceEquals(sameSceneRootHost, sameSceneFallback), "Hidden reporting window must fall back within the same scene");
+
+        // Hidden reporting window must NOT fall back to a window in a DIFFERENT scene.
+        var crossSceneBlocked = WrapperHostSelector.PickWindowRoot(
+            hiddenSceneAWindow,
+            otherSceneWindow,
+            static w => w.IsNormalVisible,
+            static w => w.Root,
+            static (a, b) => ReferenceEquals(a.Scene, b.Scene));
+        AssertEqual<TestHost?>(null, crossSceneBlocked, "Hidden reporting window must never fall back to a different scene");
+
+        // Startup exception in current lookup still succeeds when reporting window already has a root.
+        var startupWithRoot = WrapperHostSelector.SelectIosHostController<TestHost>(
+            preferRootController: true,
+            () => throw new InvalidOperationException("no current controller"),
+            vc => WrapperHostSelector.PickWindowRoot(
+                reportingWindow,
+                vc?.Window,
+                static w => w.IsNormalVisible,
+                static w => w.Root,
+                static (a, b) => ReferenceEquals(a.Scene, b.Scene)),
+            _ => false);
+        AssertTrue(ReferenceEquals(rootHost, startupWithRoot), "Startup exception must still use reporting window root when available");
+
+        // Startup exception propagates when no window root exists.
+        Exception? propagated = null;
+        try
+        {
+            WrapperHostSelector.SelectIosHostController<TestHost>(
+                preferRootController: true,
+                () => throw new InvalidOperationException("no window"),
+                _ => null,
+                _ => false);
+        }
+        catch (Exception ex)
+        {
+            propagated = ex;
+        }
+        AssertTrue(propagated is InvalidOperationException, "Startup exception must propagate when no root controller exists");
+
+        // Non-modal page must not fall back to a presented/dismissing modal when root is unavailable.
+        var nonModalNoRootModal = WrapperHostSelector.SelectIosHostController<TestHost>(
+            preferRootController: true,
+            () => closingModalHost,
+            _ => null,
+            vc => ReferenceEquals(vc, closingModalHost));
+        AssertEqual<TestHost?>(null, nonModalNoRootModal, "Non-modal page must return null rather than a presented modal when root is unavailable");
+
+        // Non-modal page may keep a non-modal current controller when root window is not yet attached.
+        var nonModalNoRootPlain = WrapperHostSelector.SelectIosHostController<TestHost>(
+            preferRootController: true,
+            () => rootHost,
+            _ => null,
+            _ => false);
+        AssertTrue(ReferenceEquals(rootHost, nonModalNoRootPlain), "Non-modal page may keep a non-modal current controller when root window is absent");
+
+        // Modal page keeps the current controller so native tracking does not treat it as covered.
+        var rootLookupCalled = false;
+        var modalPage = WrapperHostSelector.SelectIosHostController(
+            preferRootController: false,
+            () => closingModalHost,
+            _ =>
+            {
+                rootLookupCalled = true;
+                return rootHost;
+            },
+            vc => ReferenceEquals(vc, closingModalHost));
+        AssertTrue(ReferenceEquals(closingModalHost, modalPage), "Modal page must keep current controller");
+        AssertTrue(!rootLookupCalled, "Modal page must not look up window root controller");
+    }
+
     private static TestPageNode? UnwrapTestNode(TestPageNode? root)
     {
         return AutoScreenRouteResolver.UnwrapPageNode(
@@ -672,6 +793,14 @@ internal static class Program
 
     private sealed class TestHost
     {
+        public TestWindow? Window { get; set; }
+    }
+
+    private sealed class TestWindow
+    {
+        public object? Scene { get; set; }
+        public bool IsNormalVisible { get; set; }
+        public TestHost? Root { get; set; }
     }
 
     private sealed class TestPageNode
