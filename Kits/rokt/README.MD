@@ -13,6 +13,8 @@ dotnet add package mParticle.MAUI
 dotnet add package mParticle.MAUI.Kits.Rokt
 ```
 
+All mParticle MAUI packages (`mParticle.MAUI`, `mParticle.Maui.Kits.Rokt`, and `mParticle.Maui.Kits.Rokt.Payments`) are released together and must use the same version; mixing versions is not supported.
+
 ### Initialization and registration
 
 The SDK must be initialized with your mParticle workspace key and secret prior to use. This call should be placed in your MAUI application initialization, *as early as possible*:

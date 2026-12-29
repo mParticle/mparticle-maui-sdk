@@ -10,6 +10,8 @@ This SDK is distributed via the public NuGet gallery: https://www.nuget.org/pack
 dotnet add package mParticle.MAUI
 ```
 
+All mParticle MAUI packages (`mParticle.MAUI`, `mParticle.Maui.Kits.Rokt`, and `mParticle.Maui.Kits.Rokt.Payments`) are released together and must use the same version; mixing versions is not supported.
+
 ### mParticle Singleton
 
 The mParticle.MAUI package contains a class file `MParticle.cs`, which exposes the mParticle API via `MParticle.Instance`.
