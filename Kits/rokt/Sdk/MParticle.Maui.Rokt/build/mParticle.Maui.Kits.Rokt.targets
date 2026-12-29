@@ -1,0 +1,41 @@
+<Project>
+
+    <!--
+        Remove the transitive mParticleBinding xcframework brought in by
+        mParticle.MAUI from the final iOS app bundle when using the Rokt kit.
+
+        The mParticle.Maui.Kits.Rokt kit statically links both mParticle-Rokt
+        and mParticle-Apple-SDK into mParticleRoktBindingiOS.xcframework (via
+        @_exported import in the Swift umbrella module). Leaving the core
+        mParticleBinding xcframework in the bundle ships duplicate Objective-C
+        class definitions from mParticle-Apple-SDK at runtime, which breaks
+        Rokt embedded offers and event forwarding.
+
+        The C# bindings from mParticle.MAUI are still referenced for
+        compile-time type information; only its native xcframework is stripped
+        from the final app.
+
+        In the .NET iOS SDK, xcframeworks from transitive references are
+        resolved into the `_FrameworkNativeReference` item group. We hook just
+        before `_ComputeFrameworkFilesToPublish` (which turns that list into
+        the files actually copied into the .app bundle) and filter
+        `mParticleBinding` out.
+
+        Uses a distinct target name from mParticle.Maui.Kits.Rokt.Payments so
+        both targets run cleanly regardless of MSBuild import order when the
+        Payments kit is also referenced.
+    -->
+    <Target Name="ExcludeTransitiveMParticleCoreXcframework"
+            BeforeTargets="_ComputeFrameworkFilesToPublish"
+            Condition="'$(TargetFramework)' != '' And $(TargetFramework.Contains('ios'))">
+
+        <ItemGroup>
+            <_FrameworkNativeReference Remove="@(_FrameworkNativeReference)"
+                                       Condition="'%(Filename)' == 'mParticleBinding'" />
+        </ItemGroup>
+
+        <Message Importance="high"
+                 Text="mParticle.Maui.Kits.Rokt: excluded transitive mParticleBinding.framework if present." />
+    </Target>
+
+</Project>

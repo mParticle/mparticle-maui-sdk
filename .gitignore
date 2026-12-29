@@ -39,6 +39,8 @@ Desktop.ini
 build/
 # Keep MSBuild .targets files that live in a `build/` folder inside a NuGet package.
 # NuGet convention: `build/<PackageId>.targets` is auto-imported by consumers.
+!Kits/rokt/Sdk/MParticle.Maui.Rokt/build/
+!Kits/rokt/Sdk/MParticle.Maui.Rokt/build/**
 !Kits/rokt/Sdk/MParticle.Maui.Rokt.Payments/build/
 !Kits/rokt/Sdk/MParticle.Maui.Rokt.Payments/build/**
 *.pbxuser
