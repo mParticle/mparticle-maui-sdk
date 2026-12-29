@@ -23,6 +23,7 @@ internal static class Program
         TestBuildShellRoutePath();
         TestShellRouteNormalizationAndPiiMasking();
         TestUnwrapPageNodeWithModals();
+        TestResolveNavigationTopPage();
         TestResolveHost();
         TestSelectIosHostController();
         TestCoreSdkReferenceCasing();
@@ -544,6 +545,98 @@ internal static class Program
             "Container cycle must return null");
     }
 
+    private static void TestResolveNavigationTopPage()
+    {
+        var root = new TestPageNode();
+        var middle = new TestPageNode();
+        var inserted = new TestPageNode();
+        var closing = new TestPageNode();
+
+        // Back pop during OnAppearing: CurrentPage is still the closing page while NavigationStack ends with root.
+        AssertTrue(
+            ReferenceEquals(
+                root,
+                AutoScreenRouteResolver.ResolveNavigationTopPage(new[] { root }, closing, root, null)),
+            "Back pop during OnAppearing must return the new stack top instead of stale CurrentPage");
+
+        // InsertPageBefore + PopAsync during OnAppearing: CurrentPage is still the closing page.
+        AssertTrue(
+            ReferenceEquals(
+                inserted,
+                AutoScreenRouteResolver.ResolveNavigationTopPage(new[] { root, inserted }, closing, root, null)),
+            "InsertPageBefore + PopAsync during OnAppearing must return the inserted page instead of stale CurrentPage");
+
+        // PopToRootAsync during OnAppearing: both CurrentPage and NavigationStack still hold the closing page.
+        AssertTrue(
+            ReferenceEquals(
+                root,
+                AutoScreenRouteResolver.ResolveNavigationTopPage(new[] { root, middle, closing }, closing, root, closing)),
+            "PopToRootAsync during OnAppearing must return RootPage while stack still ends with the closing page");
+
+        // PopToRootAsync with null RootPage must not return the closing page.
+        AssertEqual<TestPageNode?>(
+            null,
+            AutoScreenRouteResolver.ResolveNavigationTopPage(new[] { closing }, closing, null, closing),
+            "PopToRootAsync with null RootPage must return null rather than the closing page");
+
+        // PopToRoot marker for a different page must not override the stack top.
+        AssertTrue(
+            ReferenceEquals(
+                middle,
+                AutoScreenRouteResolver.ResolveNavigationTopPage(new[] { root, middle }, closing, root, closing)),
+            "PopToRoot marker for another page must not redirect to RootPage");
+
+        // Empty or null stack falls back to CurrentPage, and still honors PopToRoot.
+        AssertTrue(
+            ReferenceEquals(
+                closing,
+                AutoScreenRouteResolver.ResolveNavigationTopPage(Array.Empty<TestPageNode>(), closing, root, null)),
+            "Empty NavigationStack must fall back to CurrentPage");
+        AssertTrue(
+            ReferenceEquals(
+                root,
+                AutoScreenRouteResolver.ResolveNavigationTopPage(null, closing, root, closing)),
+            "Null NavigationStack must fall back to CurrentPage and apply PopToRoot");
+
+        // Reference identity: a value-equal instance must not match the stack top.
+        var eqA = new ValueEqualItem("page");
+        var eqB = new ValueEqualItem("page");
+        AssertTrue(
+            ReferenceEquals(
+                eqA,
+                AutoScreenRouteResolver.ResolveNavigationTopPage(new[] { eqA }, eqA, new ValueEqualItem("root"), eqB)),
+            "PopToRoot comparison must use reference identity rather than value equality");
+
+        // Last stack entry null falls back to CurrentPage.
+        AssertTrue(
+            ReferenceEquals(
+                closing,
+                AutoScreenRouteResolver.ResolveNavigationTopPage(new TestPageNode?[] { root, null }, closing, root, null)),
+            "Null last entry in NavigationStack must fall back to CurrentPage");
+
+        // UnwrapPageNode through TabbedPage -> NavigationPage during OnAppearing with stale CurrentPage.
+        var navStack = new[] { root, inserted };
+        var navNode = new TestPageNode { IsContainer = true, Child = closing };
+        var tabbedNode = new TestPageNode { IsContainer = true, Child = navNode };
+        TestPageNode? UnwrapWithTop(TestPageNode? poppingToRoot) =>
+            AutoScreenRouteResolver.UnwrapPageNode(
+                tabbedNode,
+                static n => n.ModalTop,
+                static n => n.IsContainer,
+                n => ReferenceEquals(n, navNode)
+                    ? AutoScreenRouteResolver.ResolveNavigationTopPage(navStack, n.Child, root, poppingToRoot)
+                    : n.Child);
+
+        AssertTrue(
+            ReferenceEquals(inserted, UnwrapWithTop(null)),
+            "Unwrapping TabbedPage -> NavigationPage during OnAppearing must resolve the inserted page");
+
+        navStack = new[] { root, middle, closing };
+        AssertTrue(
+            ReferenceEquals(root, UnwrapWithTop(closing)),
+            "Unwrapping TabbedPage -> NavigationPage during PopToRootAsync must resolve RootPage");
+    }
+
     private static void TestResolveHost()
     {
         var fallbackCalls = 0;
@@ -907,5 +1000,18 @@ internal static class Program
         public bool IsContainer { get; set; }
         public TestPageNode? Child { get; set; }
         public TestPageNode? ModalTop { get; set; }
+    }
+
+    private sealed class ValueEqualItem : IEquatable<ValueEqualItem>
+    {
+        private readonly string _key;
+
+        public ValueEqualItem(string key) => _key = key;
+
+        public bool Equals(ValueEqualItem? other) => other != null && string.Equals(_key, other._key, StringComparison.Ordinal);
+
+        public override bool Equals(object? obj) => Equals(obj as ValueEqualItem);
+
+        public override int GetHashCode() => _key.GetHashCode(StringComparison.Ordinal);
     }
 }

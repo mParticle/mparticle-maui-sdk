@@ -464,6 +464,18 @@ internal sealed class AutoScreenRouteResolver
         return null;
     }
 
+    public static T? ResolveNavigationTopPage<T>(
+        IReadOnlyList<T?>? navigationStack,
+        T? currentPage,
+        T? rootPage,
+        T? pagePoppingToRoot) where T : class
+    {
+        var top = navigationStack != null && navigationStack.Count > 0
+            ? navigationStack[navigationStack.Count - 1] ?? currentPage
+            : currentPage;
+        return top != null && ReferenceEquals(top, pagePoppingToRoot) ? rootPage : top;
+    }
+
     /// <summary>
     /// Resolves a platform host from an explicit instance or fallback provider, returning
     /// <c>null</c> with only the exception type name if the provider throws (for example before a

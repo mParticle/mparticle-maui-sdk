@@ -31,6 +31,8 @@ internal sealed class AutoScreenTracker
     private int _attachRetryAttempt;
     private bool _deferredAttachLogged;
     private string? _lastRouteKey;
+    private WeakReference<Page>? _pagePoppingToRoot;
+    private WeakReference<Page>? _lastNavigatingFromPage;
     private IReadOnlyList<Page> _replacedPages = Array.Empty<Page>();
     private bool _disposed;
 
@@ -83,12 +85,16 @@ internal sealed class AutoScreenTracker
     {
         Application? app;
         Shell? shell;
+        Page? navigatingFromPage = null;
         Timer? retryTimer;
         lock (_lifecycleLock)
         {
             _disposed = true;
             app = _attachedApp;
             shell = _attachedShell;
+            _lastNavigatingFromPage?.TryGetTarget(out navigatingFromPage);
+            _lastNavigatingFromPage = null;
+            _pagePoppingToRoot = null;
             retryTimer = _attachRetryTimer;
             _attachedApp = null;
             _attachedShell = null;
@@ -100,7 +106,7 @@ internal sealed class AutoScreenTracker
         retryTimer?.Dispose();
         Volatile.Write(ref _lastRouteKey, null);
 
-        if (app != null || shell != null)
+        if (app != null || shell != null || navigatingFromPage != null)
         {
             void Unsubscribe()
             {
@@ -113,6 +119,11 @@ internal sealed class AutoScreenTracker
                 {
                     shell.Navigating -= OnShellNavigating;
                     shell.Navigated -= OnShellNavigated;
+                }
+
+                if (navigatingFromPage != null)
+                {
+                    navigatingFromPage.NavigatingFrom -= OnPageNavigatingFrom;
                 }
             }
 
@@ -331,6 +342,54 @@ internal sealed class AutoScreenTracker
         }
     }
 
+    private void TrackNavigatingFrom(Page page)
+    {
+        Page? previousPage = null;
+        lock (_lifecycleLock)
+        {
+            if (_disposed || !_options.Enabled)
+            {
+                return;
+            }
+
+            _pagePoppingToRoot = null;
+            _lastNavigatingFromPage?.TryGetTarget(out previousPage);
+            _lastNavigatingFromPage = new WeakReference<Page>(page);
+        }
+
+        if (previousPage != null && !ReferenceEquals(previousPage, page))
+        {
+            previousPage.NavigatingFrom -= OnPageNavigatingFrom;
+        }
+
+        page.NavigatingFrom -= OnPageNavigatingFrom;
+        page.NavigatingFrom += OnPageNavigatingFrom;
+    }
+
+    private void OnPageNavigatingFrom(object? sender, NavigatingFromEventArgs e)
+    {
+        if (!IsEnabled)
+        {
+            if (sender is Page detachedPage)
+            {
+                detachedPage.NavigatingFrom -= OnPageNavigatingFrom;
+            }
+
+            return;
+        }
+
+        var poppingPage = e.NavigationType == NavigationType.PopToRoot ? sender as Page : null;
+        lock (_lifecycleLock)
+        {
+            if (_disposed || !_options.Enabled)
+            {
+                return;
+            }
+
+            _pagePoppingToRoot = poppingPage != null ? new WeakReference<Page>(poppingPage) : null;
+        }
+    }
+
     private void ReportCurrentVisiblePage()
     {
         var page = ResolveCurrentVisiblePage();
@@ -339,6 +398,7 @@ internal sealed class AutoScreenTracker
             return;
         }
 
+        TrackNavigatingFrom(page);
         ReportPageWithLiveShellRoute(page, GetAttachedShell());
     }
 
@@ -355,6 +415,7 @@ internal sealed class AutoScreenTracker
             return;
         }
 
+        TrackNavigatingFrom(page);
         ReportPageWithLiveShellRoute(page, GetAttachedShell());
     }
 
@@ -865,12 +926,12 @@ internal sealed class AutoScreenTracker
         return root;
     }
 
-    private static Page? ResolveCurrentVisiblePage()
+    private Page? ResolveCurrentVisiblePage()
     {
         return UnwrapPage(GetApplicationRootPage());
     }
 
-    private static Page? UnwrapPage(Page? page)
+    private Page? UnwrapPage(Page? page)
     {
         return AutoScreenRouteResolver.UnwrapPageNode(
             page,
@@ -880,13 +941,30 @@ internal sealed class AutoScreenTracker
                 return modalStack != null && modalStack.Count > 0 ? modalStack[modalStack.Count - 1] : null;
             },
             IsContainerPage,
-            static p => p switch
+            p => p switch
             {
                 Shell shell => shell.CurrentPage,
-                NavigationPage navPage => navPage.CurrentPage,
+                NavigationPage navPage => TopPage(navPage),
                 TabbedPage tabbedPage => tabbedPage.CurrentPage,
                 FlyoutPage flyoutPage => flyoutPage.Detail,
                 _ => null
             });
+    }
+
+    // On iOS, MAUI calls OnAppearing on the page below before updating NavigationPage.CurrentPage,
+    // and for PopToRootAsync before updating NavigationStack.
+    private Page? TopPage(NavigationPage navPage)
+    {
+        Page? poppingToRoot = null;
+        lock (_lifecycleLock)
+        {
+            _pagePoppingToRoot?.TryGetTarget(out poppingToRoot);
+        }
+
+        return AutoScreenRouteResolver.ResolveNavigationTopPage(
+            navPage.Navigation?.NavigationStack,
+            navPage.CurrentPage,
+            navPage.RootPage,
+            poppingToRoot);
     }
 }
