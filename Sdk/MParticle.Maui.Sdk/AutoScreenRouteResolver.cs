@@ -57,6 +57,47 @@ internal sealed class AutoScreenRouteResolver
             _ => $"maui-page-{Interlocked.Increment(ref _nextRouteId)}");
     }
 
+    /// <summary>
+    /// Ensures <paramref name="routeKey"/> is reported before returning it. Skips re-entry
+    /// by returning <c>null</c> without changing <paramref name="lastRouteKey"/>, returns
+    /// <c>null</c> for null or empty keys or when <paramref name="report"/> returns
+    /// <c>false</c>, and writes <paramref name="lastRouteKey"/> to match the outcome.
+    /// </summary>
+    public static string? ResolveAndReportActiveRoute(
+        string? routeKey,
+        ref string? lastRouteKey,
+        ref bool isReportingActiveRoute,
+        Func<bool> report)
+    {
+        if (isReportingActiveRoute)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrEmpty(routeKey))
+        {
+            Volatile.Write(ref lastRouteKey, null);
+            return null;
+        }
+
+        if (string.Equals(routeKey, Volatile.Read(ref lastRouteKey), StringComparison.Ordinal))
+        {
+            return routeKey;
+        }
+
+        isReportingActiveRoute = true;
+        try
+        {
+            var reported = report();
+            Volatile.Write(ref lastRouteKey, reported ? routeKey : null);
+            return reported ? routeKey : null;
+        }
+        finally
+        {
+            isReportingActiveRoute = false;
+        }
+    }
+
     public static bool ShouldTrackPage(object? page, Func<object, bool>? routeFilter)
     {
         if (page == null)

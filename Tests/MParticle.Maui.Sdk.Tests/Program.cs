@@ -15,6 +15,7 @@ internal static class Program
     {
         TestCountReplacedPages();
         TestRouteKeyPerPageInstance();
+        TestResolveAndReportActiveRoute();
         TestShellVsNavigationPageRouteKeys();
         TestNamingPrecedence();
         TestNoTrackAndRouteFilter();
@@ -140,6 +141,174 @@ internal static class Program
         AssertTrue(firstKeyA != secondKey, "Distinct instances of the same page type must get distinct routeKeys");
         AssertTrue(!firstKeyA!.Contains(nameof(PlainPage), StringComparison.Ordinal), "routeKey must not embed page name");
         AssertEqual<string?>(null, resolver.GetOrCreateRouteKey(null), "Null page must return null routeKey");
+    }
+
+    private static void TestResolveAndReportActiveRoute()
+    {
+        string? lastRouteKey = null;
+        var reporting = false;
+        var reportCalls = 0;
+
+        // First call before PageAppearing reports once, caches the key, and returns it.
+        var firstKey = AutoScreenRouteResolver.ResolveAndReportActiveRoute(
+            "maui-page-1",
+            ref lastRouteKey,
+            ref reporting,
+            () =>
+            {
+                reportCalls++;
+                return true;
+            });
+        AssertEqual("maui-page-1", firstKey, "First call before PageAppearing must return the reported routeKey");
+        AssertEqual("maui-page-1", lastRouteKey, "First successful report must cache routeKey");
+        AssertEqual(1, reportCalls, "First call must invoke report once");
+        AssertTrue(!reporting, "Reporting guard must reset after report completes");
+
+        // Repeat call with the same routeKey returns it without re-reporting.
+        var repeatKey = AutoScreenRouteResolver.ResolveAndReportActiveRoute(
+            "maui-page-1",
+            ref lastRouteKey,
+            ref reporting,
+            () =>
+            {
+                reportCalls++;
+                return true;
+            });
+        AssertEqual("maui-page-1", repeatKey, "Repeat call with the same routeKey must return it");
+        AssertEqual(1, reportCalls, "Repeat call must not invoke report again");
+
+        // Navigation to a new routeKey reports the new page and updates the cache.
+        var nextKey = AutoScreenRouteResolver.ResolveAndReportActiveRoute(
+            "maui-page-2",
+            ref lastRouteKey,
+            ref reporting,
+            () =>
+            {
+                reportCalls++;
+                return true;
+            });
+        AssertEqual("maui-page-2", nextKey, "Navigation to a new routeKey must return the new key");
+        AssertEqual("maui-page-2", lastRouteKey, "Navigation to a new routeKey must update the cached key");
+        AssertEqual(2, reportCalls, "Navigation to a new routeKey must invoke report");
+
+        // Declined report returns null and clears the cache so the next call retries.
+        var declinedKey = AutoScreenRouteResolver.ResolveAndReportActiveRoute(
+            "maui-page-3",
+            ref lastRouteKey,
+            ref reporting,
+            () =>
+            {
+                reportCalls++;
+                return false;
+            });
+        AssertEqual<string?>(null, declinedKey, "Declined report must return null instead of an unregistered key");
+        AssertEqual<string?>(null, lastRouteKey, "Declined report must clear lastRouteKey");
+        AssertEqual(3, reportCalls, "Declined report must have invoked report");
+
+        var retryKey = AutoScreenRouteResolver.ResolveAndReportActiveRoute(
+            "maui-page-3",
+            ref lastRouteKey,
+            ref reporting,
+            () =>
+            {
+                reportCalls++;
+                return true;
+            });
+        AssertEqual("maui-page-3", retryKey, "Next call after a declined report must retry and return the key");
+        AssertEqual("maui-page-3", lastRouteKey, "Retry success must cache the routeKey");
+        AssertEqual(4, reportCalls, "Retry after declined report must invoke report");
+
+        // Null and empty route keys clear the cache and return null without reporting.
+        AssertEqual<string?>(
+            null,
+            AutoScreenRouteResolver.ResolveAndReportActiveRoute(null, ref lastRouteKey, ref reporting, () => { reportCalls++; return true; }),
+            "Null routeKey must return null");
+        AssertEqual<string?>(null, lastRouteKey, "Null routeKey must clear lastRouteKey");
+        lastRouteKey = "maui-page-3";
+        AssertEqual<string?>(
+            null,
+            AutoScreenRouteResolver.ResolveAndReportActiveRoute(string.Empty, ref lastRouteKey, ref reporting, () => { reportCalls++; return true; }),
+            "Empty routeKey must return null");
+        AssertEqual<string?>(null, lastRouteKey, "Empty routeKey must clear lastRouteKey");
+        AssertEqual(4, reportCalls, "Null and empty route keys must not invoke report");
+
+        // Re-entrant call during reporting skips recursing, returns null instead of the previous
+        // page's cached key, and leaves lastRouteKey unchanged until the outer report finishes
+        // (even if the nested lookup has a null or empty routeKey).
+        lastRouteKey = "maui-page-3";
+        string? reentrantKey = "sentinel";
+        string? reentrantNullKey = "sentinel";
+        string? lastRouteKeyDuringReentry = null;
+        var outerKey = AutoScreenRouteResolver.ResolveAndReportActiveRoute(
+            "maui-page-4",
+            ref lastRouteKey,
+            ref reporting,
+            () =>
+            {
+                reportCalls++;
+                reentrantKey = AutoScreenRouteResolver.ResolveAndReportActiveRoute(
+                    "maui-page-4",
+                    ref lastRouteKey,
+                    ref reporting,
+                    () =>
+                    {
+                        reportCalls++;
+                        return true;
+                    });
+                reentrantNullKey = AutoScreenRouteResolver.ResolveAndReportActiveRoute(
+                    null,
+                    ref lastRouteKey,
+                    ref reporting,
+                    () =>
+                    {
+                        reportCalls++;
+                        return true;
+                    });
+                lastRouteKeyDuringReentry = lastRouteKey;
+                return true;
+            });
+        AssertEqual("maui-page-4", outerKey, "Outer call must return the reported routeKey");
+        AssertEqual<string?>(null, reentrantKey, "Re-entrant call must return null instead of the previous cached key");
+        AssertEqual<string?>(null, reentrantNullKey, "Re-entrant call with null routeKey must return null");
+        AssertEqual("maui-page-3", lastRouteKeyDuringReentry, "Re-entrant call must not clear lastRouteKey before the outer report finishes");
+        AssertEqual("maui-page-4", lastRouteKey, "Outer call must cache the reported routeKey");
+        AssertEqual(5, reportCalls, "Re-entrant call must not invoke report a second time");
+        AssertTrue(!reporting, "Reporting guard must reset after re-entrant report");
+
+        // Exception thrown by report propagates and resets the guard for future calls.
+        Exception? caught = null;
+        try
+        {
+            AutoScreenRouteResolver.ResolveAndReportActiveRoute(
+                "maui-page-5",
+                ref lastRouteKey,
+                ref reporting,
+                () =>
+                {
+                    reportCalls++;
+                    throw new InvalidOperationException("report failed");
+                });
+        }
+        catch (Exception ex)
+        {
+            caught = ex;
+        }
+
+        AssertTrue(caught is InvalidOperationException, "Exception from report must propagate");
+        AssertTrue(!reporting, "Reporting guard must reset when report throws");
+
+        var afterThrowKey = AutoScreenRouteResolver.ResolveAndReportActiveRoute(
+            "maui-page-5",
+            ref lastRouteKey,
+            ref reporting,
+            () =>
+            {
+                reportCalls++;
+                return true;
+            });
+        AssertEqual("maui-page-5", afterThrowKey, "Subsequent call after report exception must not be blocked");
+        AssertEqual("maui-page-5", lastRouteKey, "Subsequent call after exception must cache the reported key");
+        AssertEqual(7, reportCalls, "Subsequent call after report exception must invoke report");
     }
 
     private static void TestShellVsNavigationPageRouteKeys()

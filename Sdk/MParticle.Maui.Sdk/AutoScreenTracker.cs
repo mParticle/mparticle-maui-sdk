@@ -31,6 +31,9 @@ internal sealed class AutoScreenTracker
     private int _attachRetryAttempt;
     private bool _deferredAttachLogged;
     private string? _lastRouteKey;
+#if __ANDROID__
+    private bool _reportingActiveRoute;
+#endif
     private WeakReference<Page>? _pagePoppingToRoot;
     private WeakReference<Page>? _lastNavigatingFromPage;
     private IReadOnlyList<Page> _replacedPages = Array.Empty<Page>();
@@ -168,8 +171,23 @@ internal sealed class AutoScreenTracker
         }
 
         var routeKey = _resolver.GetOrCreateRouteKey(activePage);
+#if __ANDROID__
+        // MAUI raises Application.PageAppearing after the page's own OnAppearing, so a request
+        // made in OnAppearing gets here first. Report the page now so that its ID exists,
+        // without calling TrackNavigatingFrom so pending PopToRoot state stays intact.
+        return AutoScreenRouteResolver.ResolveAndReportActiveRoute(
+            routeKey,
+            ref _lastRouteKey,
+            ref _reportingActiveRoute,
+            () =>
+            {
+                EnsureShellAttached();
+                return ReportPageWithLiveShellRoute(activePage, GetAttachedShell());
+            });
+#else
         Volatile.Write(ref _lastRouteKey, routeKey);
         return routeKey;
+#endif
     }
 
     private bool EnsureAttached()
@@ -549,7 +567,7 @@ internal sealed class AutoScreenTracker
         ReportPageWithLiveShellRoute(page, activeShell);
     }
 
-    private void ReportPageWithLiveShellRoute(Page page, Shell? shell)
+    private bool ReportPageWithLiveShellRoute(Page page, Shell? shell)
     {
         string? shellRoute = null;
         var isInShellModal = shell != null && IsInModalStack(page, shell);
@@ -558,7 +576,7 @@ internal sealed class AutoScreenTracker
             shellRoute = BuildShellRouteForPage(page, shell);
         }
 
-        ReportPage(page, shellRoute, shell, isInShellModal);
+        return ReportPage(page, shellRoute, shell, isInShellModal);
     }
 
     private Shell? GetAttachedShell()
