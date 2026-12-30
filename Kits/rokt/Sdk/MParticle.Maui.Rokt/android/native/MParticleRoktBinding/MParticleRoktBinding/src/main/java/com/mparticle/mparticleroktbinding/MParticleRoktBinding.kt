@@ -137,9 +137,10 @@ object MParticleRoktBinding {
         }
     }
 
-    private fun flatten(event: RoktEvent): Map<String, String> {
+    @JvmSynthetic
+    internal fun flatten(event: RoktEvent): Map<String, String> {
         val params = HashMap<String, String>()
-        params["event"] = event::class.simpleName ?: "RoktEvent"
+        params["event"] = eventName(event)
         placementId(event)?.let { params["placementId"] = it }
         when (event) {
             is RoktEvent.InitComplete -> params["status"] = event.success.toString()
@@ -160,6 +161,25 @@ object MParticleRoktBinding {
         }
         return params
     }
+
+    // Explicit literals keep event names stable under R8/ProGuard class renaming.
+    private fun eventName(event: RoktEvent): String =
+        when (event) {
+            is RoktEvent.ShowLoadingIndicator -> "ShowLoadingIndicator"
+            is RoktEvent.HideLoadingIndicator -> "HideLoadingIndicator"
+            is RoktEvent.OfferEngagement -> "OfferEngagement"
+            is RoktEvent.PositiveEngagement -> "PositiveEngagement"
+            is RoktEvent.FirstPositiveEngagement -> "FirstPositiveEngagement"
+            is RoktEvent.PlacementInteractive -> "PlacementInteractive"
+            is RoktEvent.PlacementReady -> "PlacementReady"
+            is RoktEvent.PlacementClosed -> "PlacementClosed"
+            is RoktEvent.PlacementCompleted -> "PlacementCompleted"
+            is RoktEvent.PlacementFailure -> "PlacementFailure"
+            is RoktEvent.InitComplete -> "InitComplete"
+            is RoktEvent.OpenUrl -> "OpenUrl"
+            is RoktEvent.CartItemInstantPurchase -> "CartItemInstantPurchase"
+            else -> "Unknown"
+        }
 
     private fun placementId(event: RoktEvent): String? =
         when (event) {

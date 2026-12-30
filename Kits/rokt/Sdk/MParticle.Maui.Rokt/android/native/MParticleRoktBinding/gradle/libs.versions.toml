@@ -4,6 +4,7 @@ kotlin = "2.1.21"
 mparticle = "6.3.0"
 coroutines = "1.11.0"
 lifecycle = "2.8.6"
+junit = "4.13.2"
 
 [libraries]
 mparticle-kit-rokt = { group = "com.mparticle", name = "android-rokt-kit", version.ref = "mparticle" }
@@ -11,6 +12,7 @@ coroutines = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-andro
 androidx-lifecycle-common-jvm = { group = "androidx.lifecycle", name = "lifecycle-common-jvm", version.ref = "lifecycle" }
 androidx-lifecycle-runtime-android = { group = "androidx.lifecycle", name = "lifecycle-runtime-android", version.ref = "lifecycle" }
 kotlin-stdlib = { group = "org.jetbrains.kotlin", name = "kotlin-stdlib", version.ref = "kotlin" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]
 jetbrains-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }

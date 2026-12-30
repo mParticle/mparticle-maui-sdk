@@ -56,6 +56,7 @@ dependencies {
     implementation(libs.kotlin.stdlib)
     implementation(libs.androidx.lifecycle.common.jvm)
     implementation(libs.androidx.lifecycle.runtime.android)
+    testImplementation(libs.junit)
     "copyDependencies"(libs.mparticle.kit.rokt)
 }
 
@@ -79,4 +80,13 @@ project.afterEvaluate {
         duplicatesStrategy = DuplicatesStrategy.FAIL
     }
     tasks.named("preBuild") { finalizedBy("copyDeps") }
+}
+
+// Run JVM unit tests when building AARs so both Buildkite and GitHub Actions execute them
+// through dotnet build/pack without duplicating Gradle commands across CI scripts.
+tasks.matching { it.name == "bundleDebugAar" }.configureEach {
+    dependsOn("testDebugUnitTest")
+}
+tasks.matching { it.name == "bundleReleaseAar" }.configureEach {
+    dependsOn("testReleaseUnitTest")
 }
