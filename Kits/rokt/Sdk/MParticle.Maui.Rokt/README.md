@@ -48,6 +48,8 @@ MParticle.Instance.Rokt.SelectPlacements(
 );
 ```
 
+Call `SelectPlacements` with `embeddedViews` after each `RoktEmbeddedView` has loaded (for example, in its `Loaded` event or after `HandlerChanged`) rather than in the page's first `OnAppearing`. Embedded views whose native handler or platform view is not ready yet, or is not a native `RoktEmbeddedView`, are skipped; a console warning is logged at `LogLevel.WARNING` and above.
+
 Example event subscriptions:
 
 ```csharp

@@ -11,6 +11,7 @@
   <ItemGroup>
     <Compile Include="..\..\Sdk\MParticle.Maui.Sdk\AutoScreenRouteResolver.cs" Link="AutoScreenRouteResolver.cs" />
     <Compile Include="..\..\Sdk\MParticle.Maui.Sdk\WrapperHostSelector.cs" Link="WrapperHostSelector.cs" />
+    <Compile Include="..\..\Kits\rokt\Sdk\MParticle.Maui.Rokt\EmbeddedViewConverter.cs" Link="EmbeddedViewConverter.cs" />
   </ItemGroup>
 
 </Project>

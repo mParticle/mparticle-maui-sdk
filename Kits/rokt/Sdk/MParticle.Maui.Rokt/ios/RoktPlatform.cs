@@ -241,23 +241,21 @@ internal static class RoktInterop
         return NSDictionary<NSString, NSString>.FromObjectsAndKeys(dictionary.Values.ToArray(), dictionary.Keys.ToArray());
     }
 
-    internal static NSDictionary ConvertEmbeddedViewsToNSDictionary(Dictionary<string, RoktEmbeddedView> embeddedViews)
+    internal static NSDictionary ConvertEmbeddedViewsToNSDictionary(
+        Dictionary<string, RoktEmbeddedView> embeddedViews)
     {
-        if (embeddedViews == null || !embeddedViews.Any())
-        {
-            return null;
-        }
+        var nativeInstance = iOSBinding.MParticle.SharedInstance;
+        var warn = nativeInstance == null || nativeInstance.LogLevel >= iOSBinding.MPILogLevel.Warning
+            ? (Action<string>)(static message => Console.WriteLine(message))
+            : null;
+        var filteredViews = EmbeddedViewConverter.Convert<RoktEmbeddedView, iOSBinding.RoktEmbeddedView>(
+            embeddedViews,
+            static view => view.Handler,
+            static view => view.Handler?.PlatformView,
+            warn,
+            allowDuplicateKeys: false);
 
-        var filteredViews = embeddedViews
-            .Where(kvp => kvp.Value?.Handler is { PlatformView: UIKit.UIView })
-            .Select(kvp => new KeyValuePair<string, iOSBinding.RoktEmbeddedView>(
-                kvp.Key,
-                (kvp.Value.Handler?.PlatformView as iOSBinding.RoktEmbeddedView)!
-            ))
-            .Where(kvp => kvp.Value != null)
-            .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
-
-        if (!filteredViews.Any())
+        if (filteredViews == null)
         {
             return null;
         }

@@ -624,6 +624,7 @@ public class MParticleSDKImpl : MParticleSDK
             Identity.AddIdentityStateListener(options.IdentityStateListener);
         }
 
+        ConfiguredLogLevel = options.LogLevel;
         _isInitialized = true;
         ConfigureAutoScreenTracking(options.AutoScreenTracking);
         return this;

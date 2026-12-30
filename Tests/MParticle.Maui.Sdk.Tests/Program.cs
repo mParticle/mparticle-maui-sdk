@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using mParticle.MAUI;
+using mParticle.MAUI.Rokt;
 
 internal static class Program
 {
@@ -27,6 +28,7 @@ internal static class Program
         TestResolveHost();
         TestSelectIosHostController();
         TestCoreSdkReferenceCasing();
+        TestConvertEmbeddedViews();
 
         Console.WriteLine($"Passed {_passed} unit test assertions.");
         return 0;
@@ -1013,5 +1015,109 @@ internal static class Program
         public override bool Equals(object? obj) => Equals(obj as ValueEqualItem);
 
         public override int GetHashCode() => _key.GetHashCode(StringComparison.Ordinal);
+    }
+
+    private static void TestConvertEmbeddedViews()
+    {
+        static Dictionary<string, FakeNativeEmbeddedView>? Convert(
+            Dictionary<string, TestEmbeddedView>? views,
+            List<string>? warnings,
+            bool allowDuplicateKeys = false)
+        {
+            return EmbeddedViewConverter.Convert<TestEmbeddedView, FakeNativeEmbeddedView>(
+                views,
+                static view => view.Handler,
+                static view => view.Handler?.PlatformView,
+                warnings == null ? (Action<string>?)null : warnings.Add,
+                allowDuplicateKeys);
+        }
+
+        var warnings = new List<string>();
+        AssertTrue(Convert(null, warnings) == null, "Null embeddedViews map should return null");
+        AssertEqual(0, warnings.Count, "Null embeddedViews map should not warn");
+
+        AssertTrue(Convert(new Dictionary<string, TestEmbeddedView>(), warnings) == null, "Empty embeddedViews map should return null");
+        AssertEqual(0, warnings.Count, "Empty embeddedViews map should not warn");
+
+        var nativeView = new FakeNativeEmbeddedView();
+        var mixedViews = new Dictionary<string, TestEmbeddedView>
+        {
+            ["nullView"] = null!,
+            ["noHandler"] = new TestEmbeddedView(),
+            ["nullPlatformView"] = new TestEmbeddedView { Handler = new TestEmbeddedViewHandler() },
+            ["wrongType"] = new TestEmbeddedView { Handler = new TestEmbeddedViewHandler { PlatformView = new object() } },
+            ["ready"] = new TestEmbeddedView { Handler = new TestEmbeddedViewHandler { PlatformView = nativeView } },
+        };
+
+        var converted = Convert(mixedViews, warnings);
+        AssertTrue(converted != null, "Mixed embeddedViews map with a ready view should return non-null");
+        AssertEqual(1, converted!.Count, "Only the ready embedded view should be kept");
+        AssertTrue(converted.TryGetValue("ready", out var kept) && ReferenceEquals(nativeView, kept), "Ready native view should be preserved");
+        AssertEqual(4, warnings.Count, "Each skipped embedded view should emit one warning");
+        AssertTrue(warnings[0].Contains("index 0", StringComparison.Ordinal) && warnings[0].Contains("view instance is null", StringComparison.Ordinal), "Null view warning should report index 0 and null view reason");
+        AssertTrue(warnings[1].Contains("index 1", StringComparison.Ordinal) && warnings[1].Contains("handler is not ready", StringComparison.Ordinal), "Null handler warning should report index 1 and handler reason");
+        AssertTrue(warnings[2].Contains("index 2", StringComparison.Ordinal) && warnings[2].Contains("native view is not ready", StringComparison.Ordinal), "Null platform view warning should report index 2 and native view reason");
+        AssertTrue(warnings[3].Contains("index 3", StringComparison.Ordinal) && warnings[3].Contains("platform view", StringComparison.Ordinal) && warnings[3].Contains(nameof(Object), StringComparison.Ordinal), "Unexpected platform view warning should report index 3 and platform view type");
+        AssertTrue(warnings.All(w => !w.Contains("nullView", StringComparison.Ordinal) && !w.Contains("noHandler", StringComparison.Ordinal) && !w.Contains("nullPlatformView", StringComparison.Ordinal) && !w.Contains("wrongType", StringComparison.Ordinal)), "Warnings must not echo caller-supplied slot keys");
+
+        var onlyUnready = new Dictionary<string, TestEmbeddedView>
+        {
+            ["firstOnAppearing"] = new TestEmbeddedView(),
+        };
+        AssertTrue(Convert(onlyUnready, null) == null, "Unready views with no warning callback should return null without throwing");
+
+        var withThrowingWarn = EmbeddedViewConverter.Convert<TestEmbeddedView, FakeNativeEmbeddedView>(
+            mixedViews,
+            static view => view.Handler,
+            static view => view.Handler?.PlatformView,
+            static _ => throw new IOException("console unavailable"),
+            allowDuplicateKeys: false);
+        AssertTrue(withThrowingWarn != null && withThrowingWarn.Count == 1 && ReferenceEquals(nativeView, withThrowingWarn["ready"]), "Warning callback failure must not abort conversion or drop ready views");
+
+        var keyA = string.Concat("du", "plicate");
+        var keyB = string.Concat("dup", "licate");
+        var firstNativeView = new FakeNativeEmbeddedView();
+        var lastNativeView = new FakeNativeEmbeddedView();
+        var duplicateKeyViews = new Dictionary<string, TestEmbeddedView>(StringReferenceEqualityComparer.Instance)
+        {
+            [keyA] = new TestEmbeddedView { Handler = new TestEmbeddedViewHandler { PlatformView = firstNativeView } },
+            [keyB] = new TestEmbeddedView { Handler = new TestEmbeddedViewHandler { PlatformView = lastNativeView } },
+        };
+        var duplicateRejected = false;
+        try
+        {
+            Convert(duplicateKeyViews, null, allowDuplicateKeys: false);
+        }
+        catch (ArgumentException)
+        {
+            duplicateRejected = true;
+        }
+        AssertTrue(duplicateRejected, "Duplicate key text admitted by a custom comparer should throw ArgumentException when allowDuplicateKeys is false");
+
+        var duplicateLastWins = Convert(duplicateKeyViews, null, allowDuplicateKeys: true);
+        AssertTrue(duplicateLastWins != null && duplicateLastWins.Count == 1 && ReferenceEquals(lastNativeView, duplicateLastWins[keyB]), "Duplicate key text should keep the last view when allowDuplicateKeys is true");
+    }
+
+    private sealed class StringReferenceEqualityComparer : IEqualityComparer<string>
+    {
+        public static readonly StringReferenceEqualityComparer Instance = new StringReferenceEqualityComparer();
+
+        public bool Equals(string? x, string? y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(string obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
+    private sealed class TestEmbeddedView
+    {
+        public TestEmbeddedViewHandler? Handler { get; set; }
+    }
+
+    private sealed class TestEmbeddedViewHandler
+    {
+        public object? PlatformView { get; set; }
+    }
+
+    private sealed class FakeNativeEmbeddedView
+    {
     }
 }

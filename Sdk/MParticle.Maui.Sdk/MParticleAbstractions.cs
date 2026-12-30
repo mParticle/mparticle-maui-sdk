@@ -449,6 +449,7 @@ public sealed class Error
 public abstract class MParticleSDK
 {
     protected bool _isInitialized = false;
+    internal LogLevel ConfiguredLogLevel { get; set; } = LogLevel.WARNING;
     internal const string SdkNotInitializedWarning = "[mParticle MAUI SDK] Warning: SDK has not been initialized. Please call Initialize() before utilizing mParticle SDK.";
 
     /// <summary>

@@ -42,7 +42,7 @@ internal sealed class AndroidRoktApi : RoktApi
             return;
         }
 
-        var nativeViews = ConvertEmbeddedViews(embeddedViews);
+        var nativeViews = ConvertEmbeddedViews(embeddedViews, _sdk);
 
         string colorMode = null;
         long cacheDurationSeconds = 0;
@@ -122,23 +122,18 @@ internal sealed class AndroidRoktApi : RoktApi
     }
 
     private static IDictionary<string, Com.Mparticle.Kits.RoktEmbeddedView> ConvertEmbeddedViews(
-        Dictionary<string, RoktEmbeddedView> embeddedViews)
+        Dictionary<string, RoktEmbeddedView> embeddedViews,
+        MParticleSDK? sdk = null)
     {
-        if (embeddedViews == null || embeddedViews.Count == 0)
-        {
-            return null;
-        }
-
-        var result = new Dictionary<string, Com.Mparticle.Kits.RoktEmbeddedView>();
-        foreach (var kvp in embeddedViews)
-        {
-            if (kvp.Value?.Handler?.PlatformView is Com.Mparticle.Kits.RoktEmbeddedView nativeView)
-            {
-                result[kvp.Key] = nativeView;
-            }
-        }
-
-        return result.Count > 0 ? result : null;
+        var warn = sdk == null || sdk.ConfiguredLogLevel >= LogLevel.WARNING
+            ? (Action<string>)(static message => Console.WriteLine(message))
+            : null;
+        return EmbeddedViewConverter.Convert<RoktEmbeddedView, Com.Mparticle.Kits.RoktEmbeddedView>(
+            embeddedViews,
+            static view => view.Handler,
+            static view => view.Handler?.PlatformView,
+            warn,
+            allowDuplicateKeys: true);
     }
 }
 
